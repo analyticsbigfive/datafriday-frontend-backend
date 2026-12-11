@@ -15,6 +15,6 @@ import { PrismaModule } from '../../core/database/prisma.module';
   imports: [PrismaModule, LogisticsModule, CostTrackingModule],
   controllers: [AnalyseController],
   providers: [AnalyseService, ArticleDimensionsService, StockCostResolverService, StockValuationService, EventValuationService, EventCostsService, ReportLayoutService],
-  exports: [AnalyseService],
+  exports: [AnalyseService, ArticleDimensionsService],
 })
 export class AnalyseModule {}

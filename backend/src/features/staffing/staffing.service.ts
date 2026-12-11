@@ -8,7 +8,7 @@ import { StaffingContextService } from './services/staffing-context.service';
 type SpaceScopedUser = { id: string; isSuperAdmin: boolean; isOwner: boolean; allSpacesAccess: boolean };
 
 /** front (base RZ) = rpdv + caissiers + runners + barman. */
-const FRONT_ALGO_KEYS = ['RESPONSABLE_PDV', 'CAISSIER', 'RUNNER', 'BARMAN'];
+export const FRONT_ALGO_KEYS = ['RESPONSABLE_PDV', 'CAISSIER', 'RUNNER', 'BARMAN'];
 
 const ASSERT_SPACE_ACCESS_DENIED = "Vous n'avez pas accès à l'espace de cet événement.";
 
