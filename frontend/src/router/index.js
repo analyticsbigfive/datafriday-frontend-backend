@@ -203,6 +203,13 @@ const routes = [
       },
 
       {
+        path: '/analytics/fb',
+        name: 'analytics-fb',
+        component: () => import('@/components/fb-dashboard/FbDashboardPage.vue'),
+        meta: { title: 'Dashboard F&B', keepAlive: true, permission: 'nav.analytics.fb' }
+      },
+
+      {
         path: '/spaces/:spaceId',
         name: 'space-analyse',
         component: () => import('@/components/space-workspace/analyse/views/AnalyseView.vue'),

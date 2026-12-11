@@ -39,6 +39,7 @@ import { IngredientsModule } from './features/ingredients/ingredients.module';
 import { PackagingModule } from './features/packaging/packaging.module';
 import { EventsModule } from './features/events/events.module';
 import { AnalyseModule } from './features/analyse/analyse.module';
+import { FbDashboardModule } from './features/fb-dashboard/fb-dashboard.module';
 import { CostTrackingModule } from './features/cost-tracking/cost-tracking.module';
 import { MappingsModule } from './features/mappings/mappings.module';
 import { AggregationModule } from './features/aggregation/aggregation.module';
@@ -149,6 +150,7 @@ import { TenantContextInterceptor } from './core/tenant/tenant-context.intercept
     PackagingModule,
     EventsModule,
     AnalyseModule,
+    FbDashboardModule,
     CostTrackingModule,
     MappingsModule,
     AggregationModule,

@@ -30,6 +30,8 @@ export const SYSTEM_PERMISSIONS: PermissionDefinition[] = [
   // Conservés pour compat : sections analytiques (autres domaines). `nav.analytics.fb`
   // est remplacé fonctionnellement par `front.fb.analyse` mais gardé pour compatibilité.
   { code: 'nav.analytics.fb', name: 'Analytiques F&B', category: 'Navigation' },
+  // Dashboard F&B multi-espaces (GET /analytics/fb/dashboard).
+  { code: 'analytics.fb.view', name: 'Dashboard F&B multi-espaces', category: 'Navigation' },
   { code: 'nav.analytics.hospitality', name: 'Analytiques Hospitality', category: 'Navigation' },
   { code: 'nav.analytics.merch', name: 'Analytiques Merch', category: 'Navigation' },
   { code: 'nav.analytics.ticketing', name: 'Analytiques Ticketing', category: 'Navigation' },

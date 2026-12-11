@@ -1,0 +1,42 @@
+/* Tokens du Dashboard F&B, alignes sur Analyse (workspace-ui.css .wsl-card, theme Vuetify).
+   Un seul endroit pour les couleurs : les composants n'utilisent que ces variables. */
+.fbd {
+  --fbd-accent: #ff3131;
+  --fbd-accent-text: #b71c1c;
+  --fbd-accent-soft: rgba(255, 49, 49, 0.12);
+  --fbd-surface: rgb(var(--v-theme-surface));
+  --fbd-border: #d9e2ec;
+  --fbd-text: rgb(var(--v-theme-on-surface));
+  --fbd-muted: rgba(var(--v-theme-on-surface), 0.72);
+  --fbd-hover: rgba(var(--v-theme-on-surface), 0.06);
+  --fbd-focus: #1d5fd1;
+  --fbd-danger: #b91c1c;
+  --fbd-radius: 18px;
+  --fbd-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  --fbd-kpi-revenue: #ff3131;
+  --fbd-kpi-net: #047857;
+  --fbd-kpi-cost: #b45309;
+  --fbd-kpi-margin: #1d4ed8;
+}
+.v-theme--dataFridayDark .fbd {
+  --fbd-accent-text: #ff8a80;
+  --fbd-border: #2d3f55;
+  --fbd-focus: #7da8f5;
+  --fbd-danger: #ff8a80;
+  --fbd-shadow: none;
+  --fbd-kpi-revenue: #ff6b6b;
+  --fbd-kpi-net: #34d399;
+  --fbd-kpi-cost: #fbbf24;
+  --fbd-kpi-margin: #60a5fa;
+}
+/* Carte standard (meme langage que .wsl-card d'Analyse). */
+.fbd .fbd-surface {
+  background: var(--fbd-surface);
+  border: 1px solid var(--fbd-border);
+  border-radius: var(--fbd-radius);
+  box-shadow: var(--fbd-shadow);
+}
+/* Cible tactile >= 40 px sans alourdir le visuel. */
+.fbd .fbd-hit { position: relative; }
+.fbd .fbd-hit::after { content: ''; position: absolute; inset: -8px -4px; }
+.fbd :focus-visible { outline: 2px solid var(--fbd-focus); outline-offset: 2px; }
