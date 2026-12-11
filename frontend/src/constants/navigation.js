@@ -25,7 +25,7 @@ export const MAIN_NAVIGATION = [
   {
     section: 'navAnalytics',
     items: [
-      { title: 'navFb', value: 'fb', icon: 'Coffee', route: null, permission: 'nav.analytics.fb' },
+      { title: 'navFb', value: 'fb', icon: 'Coffee', route: '/analytics/fb', permission: 'nav.analytics.fb' },
       { title: 'navHospitality', value: 'hospitality', icon: 'Building', route: null, permission: 'nav.analytics.hospitality' },
       { title: 'navMerch', value: 'merch', icon: 'ShoppingBag', route: null, permission: 'nav.analytics.merch' },
       { title: 'navTicketing', value: 'ticketing', icon: 'Ticket', route: null, permission: 'nav.analytics.ticketing' },
