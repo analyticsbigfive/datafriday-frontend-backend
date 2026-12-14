@@ -1,4 +1,4 @@
-import { marketPricePackSize } from '@/utils/marketPricePackSize'
+import { marketPricePackSize, packagingTypeOf } from '@/utils/marketPricePackSize'
 import { createMenuItemIndex } from '@/utils/inventoryLookupIndex'
 // Utility functions for calculating inventory from menu items
 
@@ -525,14 +525,21 @@ export function buildConsolidatedInventory(
   // Index marketPrices UNE fois (id + itemName) : les Step 0/2a résolvaient par
   // `marketPrices.find(...)` PAR article → O(articles × catalogue). Première
   // occurrence conservée (parité avec le premier match de `.find`).
+  const mpNameKey = (v) => String(v ?? '').trim().toLowerCase();
   const mpById = new Map();
   const mpByName = new Map();
   if (Array.isArray(marketPrices)) {
     for (const mp of marketPrices) {
       if (mp?.id != null && !mpById.has(mp.id)) mpById.set(mp.id, mp);
-      if (mp?.itemName != null && !mpByName.has(mp.itemName)) mpByName.set(mp.itemName, mp);
+      if (mp?.itemName != null) {
+        // Ligne cochée « compter en unité » prioritaire sur les autres lignes du même nom.
+        const key = mpNameKey(mp.itemName);
+        const prev = mpByName.get(key);
+        if (!prev || (prev.countInStockUnit !== true && mp.countInStockUnit === true)) mpByName.set(key, mp);
+      }
     }
   }
+  const mpLookupByName = (n) => (n == null ? undefined : mpByName.get(mpNameKey(n)));
   const result = Array.from(inventoryMap.entries())
     // Écarte toute clé falsy/vide (un component/menuItem sans nom produirait une
     // clé `undefined` → plus bas `undefined.localeCompare` au sort).
@@ -545,6 +552,7 @@ export function buildConsolidatedInventory(
     let inventoryPackaging;
     let unit;
     let isComponent;
+    let countInStockUnit = false;
 
     // Menu Item « Inventory Information » (inventoryNumberOfUnits / inventoryPackagingType,
     // saisie sur le form menu item). Décision dir 2026-07-13 : PRIORITAIRE sur
@@ -567,16 +575,21 @@ export function buildConsolidatedInventory(
     // Step 0: Item IS itself a Market Price item (added via single-ingredient menu
     // items). In this case data.id is the Market Price ID.
     if (marketPrices && marketPrices.length > 0) {
-      const directMarketPriceItem = mpById.get(data.id) || mpByName.get(name);
+      const directMarketPriceItem = mpById.get(data.id) || mpLookupByName(name);
       if (directMarketPriceItem) {
         if (directMarketPriceItem.image) picture = directMarketPriceItem.image;
         marketPriceId = directMarketPriceItem.id;
         inventoryPackagingId = directMarketPriceItem.inventoryPackagingId;
         // Override Menu Item Info : la qté/paquet et le libellé packaging saisis sur
         // le menu item priment sur le MarketPrice (marketPriceId/packagingId/unit gardés).
-        inventoryQuantityPackaged =
-          miQtyPackaged != null ? miQtyPackaged : resolveQtyPackaged(directMarketPriceItem);
-        inventoryPackaging = miPackaging || directMarketPriceItem.inventoryPackaging;
+        // Market Price coché « compter en unité » : référentiel (1, sans colis) neutralise l'override.
+        const directCountUnit = directMarketPriceItem.countInStockUnit === true;
+        inventoryQuantityPackaged = directCountUnit
+          ? 1
+          : miQtyPackaged != null ? miQtyPackaged : resolveQtyPackaged(directMarketPriceItem);
+        inventoryPackaging = directCountUnit
+          ? null
+          : miPackaging || packagingTypeOf(directMarketPriceItem);
         unit = directMarketPriceItem.unit;
 
         return {
@@ -590,6 +603,7 @@ export function buildConsolidatedInventory(
           inventoryPackaging,
           unit,
           isComponent,
+          countInStockUnit: directCountUnit,
         };
       }
     }
@@ -617,8 +631,9 @@ export function buildConsolidatedInventory(
         marketPriceId = mp.id;
         inventoryPackagingId = mp.inventoryPackagingId;
         inventoryQuantityPackaged = resolveQtyPackaged(mp);
-        inventoryPackaging = mp.inventoryPackaging;
+        inventoryPackaging = packagingTypeOf(mp);
         unit = mp.unit;
+        countInStockUnit = mp.countInStockUnit === true;
       };
       // by marketPriceId
       if (ingredientComponent.marketPriceId) {
@@ -627,12 +642,12 @@ export function buildConsolidatedInventory(
       }
       // by item name
       if (!marketPriceId && ingredientComponent.marketPriceItemName) {
-        const mp = mpByName.get(ingredientComponent.marketPriceItemName);
+        const mp = mpLookupByName(ingredientComponent.marketPriceItemName);
         if (mp) applyMp(mp);
       }
       // by component name
       if (!marketPriceId) {
-        const mp = mpByName.get(name);
+        const mp = mpLookupByName(name);
         if (mp) applyMp(mp);
       }
     }
@@ -673,8 +688,9 @@ export function buildConsolidatedInventory(
     // (décision dir 2026-07-13). N'affecte NI unit NI marketPriceId/packagingId —
     // seulement le facteur paquet (qté) et le libellé packaging. Couvre aussi le repli
     // historique : un article ready-for-sale sans Market Price prend sa qté du menu item.
-    if (miQtyPackaged != null) inventoryQuantityPackaged = miQtyPackaged;
-    if (miPackaging) inventoryPackaging = miPackaging;
+    // Neutralisé quand le Market Price résolu est coché « compter en unité » (unité réelle).
+    if (miQtyPackaged != null && !countInStockUnit) inventoryQuantityPackaged = miQtyPackaged;
+    if (miPackaging && !countInStockUnit) inventoryPackaging = miPackaging;
 
     // Step 3: Image from menu item / component catalog.
     if (!skipImages && !picture) {
@@ -712,6 +728,7 @@ export function buildConsolidatedInventory(
       inventoryPackaging,
       unit,
       isComponent,
+      countInStockUnit,
     };
   });
 
@@ -937,6 +954,7 @@ export function buildStorageInventory(
             inventoryPackagingId: inventoryItem.inventoryPackagingId ?? null,
             inventoryQuantityPackaged: inventoryItem.inventoryQuantityPackaged ?? null,
             inventoryPackaging: inventoryItem.inventoryPackaging ?? null,
+            countInStockUnit: inventoryItem.countInStockUnit === true,
             usedIn: [],
           };
           storageInventoryMap.set(inventoryItem.name, entry);

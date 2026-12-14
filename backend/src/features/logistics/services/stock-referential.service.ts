@@ -117,7 +117,7 @@ export class StockReferentialService {
         inventoryByElement.set(r.elementId, list);
       }
       if (invRows.length) {
-        const mpSelect = { id: true, itemName: true, unit: true, recipeUnit: true, packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true };
+        const mpSelect = { id: true, itemName: true, unit: true, recipeUnit: true, packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true, countInStockUnit: true };
         const mps = await this.prisma.marketPrice.findMany({
           where: { tenantId, deletedAt: null },
           select: mpSelect,
@@ -126,7 +126,10 @@ export class StockReferentialService {
         for (const mp of mps) {
           mpById.set(mp.id, mp);
           const k = normalizeItemName(mp.itemName);
-          if (k && !mpByNormalizedName.has(k)) mpByNormalizedName.set(k, mp);
+          // Premier gagne (plus ancien), sauf une ligne cochee « compter en unite » qui prime.
+          if (!k) continue;
+          const prev = mpByNormalizedName.get(k);
+          if (!prev || (mp.countInStockUnit === true && prev.countInStockUnit !== true)) mpByNormalizedName.set(k, mp);
         }
         // Lignes liées à un MP absent de la liste active (supprimé) : on le charge quand même
         // par id pour garder la trace du stock.

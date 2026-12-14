@@ -23,6 +23,8 @@ function normType(value) {
 }
 
 export function marketPricePackSize(mp) {
+  // Compté en unité réelle (L, kg...) : pas de colis, 1 unité de base par unité.
+  if (mp?.countInStockUnit === true) return 1
   const qty = Number(mp?.inventoryQuantityPackaged)
   if (qty > 0) return qty
   const packed = Number(mp?.packedUnits)
@@ -45,5 +47,27 @@ export function marketPricePackSize(mp) {
  * @returns {boolean}
  */
 export function packSizeMissing(mp) {
-  return !!mp && normType(mp.inventoryPackaging) !== '' && marketPricePackSize(mp) == null
+  return !!mp && mp.countInStockUnit !== true && normType(mp.inventoryPackaging) !== '' && marketPricePackSize(mp) == null
+}
+
+/**
+ * Parmi plusieurs lignes Market Price d'un même article (même nom normalisé), la ligne cochée
+ * « compter en unité » prime ; sinon la première, dans l'ordre reçu.
+ *
+ * @param {Array<object>|null|undefined} rows
+ * @param {(name:string)=>string} [normalize] normalisation du nom (défaut : trim + minuscules)
+ * @returns {object|null}
+ */
+export function pickMarketPriceForName(rows, normalize = (v) => String(v ?? '').trim().toLowerCase()) {
+  if (!Array.isArray(rows) || rows.length === 0) return null
+  const key = normalize(rows[0]?.itemName)
+  const same = rows.filter((r) => normalize(r?.itemName) === key)
+  const pool = same.length ? same : rows
+  return pool.find((r) => r?.countInStockUnit === true) || pool[0] || null
+}
+
+/** Type de conditionnement d'inventaire d'un Market Price ; null en mode unité réelle. */
+export function packagingTypeOf(mp) {
+  if (!mp || mp.countInStockUnit === true) return null
+  return mp.inventoryPackaging || null
 }

@@ -12,6 +12,7 @@ import { MarketPriceCostPropagationService } from './services/market-price-cost-
 import { MarketPriceRecipeUsageService } from './services/market-price-recipe-usage.service';
 import { MenuComponentsModule } from '../menu-components/menu-components.module';
 import { MenuItemsModule } from '../menu-items/menu-items.module';
+import { StockLevelUnitRebaseService } from '../logistics/services/stock-level-unit-rebase.service';
 import { MarketPricesService } from './market-prices.service';
 
 @Module({
@@ -26,6 +27,7 @@ import { MarketPricesService } from './market-prices.service';
     MarketPriceRecipeSyncService,
     MarketPriceRecipeUsageService,
     MarketPriceCostPropagationService,
+    StockLevelUnitRebaseService,
     MarketPricesService,
   ],
   exports: [ MarketPriceTaxonomyService,

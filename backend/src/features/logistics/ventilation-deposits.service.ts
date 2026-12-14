@@ -142,13 +142,20 @@ export class VentilationDepositsService {
    */
   async packSizes(spaceId: string, tenantId: string, elementIds: string[]) {
     if (!elementIds.length) return [];
-    const [levels, elements] = await Promise.all([
+    const [levels, elements, unitMps] = await Promise.all([
       this.prisma.stockLevel.findMany({
         where: { tenantId, elementId: { in: elementIds } },
         select: { elementId: true, itemKey: true, unitsPerPack: true },
       }),
       this.stockReferentialService.getElementItems(spaceId, tenantId, elementIds),
+      // Articles coches « compter en unite » : taille 1, meme si un niveau existant porte encore
+      // un conditionnement (la ligne cochee prime sur les homonymes).
+      this.prisma.marketPrice.findMany({
+        where: { tenantId, deletedAt: null, countInStockUnit: true },
+        select: { itemName: true },
+      }),
     ]);
+    const unitModeNames = new Set(unitMps.map((m) => normalizeItemName(m.itemName)));
     const out = new Map<string, { elementId: string; itemName: string; unitsPerPack: number | null }>();
     for (const el of elements) {
       for (const it of el.items) {
@@ -159,7 +166,9 @@ export class VentilationDepositsService {
       if (!l.unitsPerPack) continue;
       out.set(`${l.elementId}::${normalizeItemName(l.itemKey)}`, { elementId: l.elementId, itemName: l.itemKey, unitsPerPack: l.unitsPerPack });
     }
-    return [...out.values()].filter((r) => r.unitsPerPack);
+    return [...out.entries()]
+      .map(([key, r]) => (unitModeNames.has(key.split('::')[1]) ? { ...r, unitsPerPack: 1 } : r))
+      .filter((r) => r.unitsPerPack);
   }
 
   /**

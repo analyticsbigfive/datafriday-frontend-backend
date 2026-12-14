@@ -88,6 +88,7 @@ import LogisticDepositConfirmDrawer from '@/components/space-workspace/logistic/
 import { useGuestVentilation, readDepositorName, writeDepositorName } from '@/composables/useGuestVentilation'
 import { guestPinLandingRoute } from '@/utils/guestPinLanding'
 import { depositPrefill, packSizeLookup } from '@/utils/restockDepositSheet'
+import { isUnitModeItem } from '@/utils/countInStockUnit'
 import { exactDepositShare, activeRowDeposits } from '@/utils/ventilationRowDeposit'
 import { useVentilationChecks, provideVentilationChecks, depositUnits } from '@/composables/useVentilationChecks'
 import { useVentilationDepositChecks } from '@/composables/useVentilationDepositChecks'
@@ -149,7 +150,7 @@ export default {
           throw Object.assign(new Error('depositor-name-missing'), { silent: true })
         }
         const logisticUpp = packSizeLookup(this.sheet?.packSizes)(row.shopId, group.itemName)
-        const { unitsPerPack } = depositPrefill(row, logisticUpp, group.unitsPerPack)
+        const { unitsPerPack } = depositPrefill(row, logisticUpp, group.unitsPerPack, isUnitModeItem(group))
         return this.deposit({
           parts: row.parts || [],
           unitsPerPack,
@@ -200,7 +201,7 @@ export default {
       // Même règle que l'écran Logistique : packs comptés avec la taille de pack
       // Logistic de la destination (le serveur enregistre le dépôt avec elle).
       const logisticUpp = packSizeLookup(this.sheet?.packSizes)(row.shopId, group.itemName)
-      const prefill = depositPrefill(row, logisticUpp, group.unitsPerPack)
+      const prefill = depositPrefill(row, logisticUpp, group.unitsPerPack, isUnitModeItem(group))
       this.depositTarget = {
         // Feuilles concernées (plusieurs matchs) ; aucune pour un stockage sans ligne prévue.
         parts: row.parts || [],
@@ -208,7 +209,7 @@ export default {
         itemName: group.itemName,
         shopName: row.shopName,
         unit: group.unit,
-        packagingType: group.packagingType,
+        packagingType: isUnitModeItem(group) ? null : group.packagingType,
         itemKey: group.itemKey,
         elementId: row.shopId,
         unitsPerPack: prefill.unitsPerPack,

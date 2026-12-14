@@ -366,7 +366,7 @@ export class InventoryReconciliationService {
     // désormais `unitsPerPack` + les totaux en unités, pour que la vue n'ait pas
     // à reconvertir avec un référentiel potentiellement différent de celui du
     // calcul.
-    const invUppByItemId = await this.inventoryUnitResolverService.resolveInventoryUnitsPerPack([...itemIds], tenantId);
+    const { upp: invUppByItemId, unitMode } = await this.inventoryUnitResolverService.resolveInventoryPackaging([...itemIds], tenantId);
     const uppOf = (itemId: string) => {
       const v = Number(invUppByItemId.get(itemId));
       return v > 0 ? v : 1;
@@ -411,7 +411,9 @@ export class InventoryReconciliationService {
       // convertir avec le référentiel affiché, comme avant (pas de « pack de 1 »
       // fabriqué qui écraserait un conditionnement réel côté écran).
       const q = uppOf(itemId);
-      const unitsPerPack = q > 1 ? q : null;
+      // Mode « compter en unite » : contenance 1 explicite (pas « inconnue »), les totaux
+      // sont exprimes en unites et ne passent pas par un conditionnement fabrique.
+      const unitsPerPack = q > 1 || unitMode.has(itemId) ? q : null;
       const countedUnits = unitsPerPack ? round2(countedPacked * unitsPerPack + countedLoose) : null;
       // Article absent du registre Logistic (jamais approvisionné) → attendu/écart
       // null (« — »), jamais 0 fabriqué (décision 2026-07-20, conservée avec la

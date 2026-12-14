@@ -1,5 +1,5 @@
 import { ElementItem } from '../logistics.types';
-import { marketPricePackSize } from '../../../shared/utils/market-price-pack-size';
+import { marketPricePackSize, packagingTypeOf } from '../../../shared/utils/market-price-pack-size';
 
 /** Ligne ElementInventory minimale utile à la règle « stockée ». */
 export type StorageInventoryRow = {
@@ -97,7 +97,7 @@ export function buildStoredOnlyItems(
         unit: mp.recipeUnit ?? mp.unit ?? null,
         marketPriceId: mp.id,
         unitsPerPack: marketPricePackSize(mp),
-        packagingType: mp.inventoryPackaging ?? null,
+        packagingType: packagingTypeOf(mp),
         picture: null,
         usedIn: [],
       });

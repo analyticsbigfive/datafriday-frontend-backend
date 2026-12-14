@@ -46,4 +46,21 @@ describe('StockItemIdentityService.resolveUnitsPerPackForItemKeys', () => {
     const { service } = make({ mp: [{ itemName: 'Heineken 0% 33CL', packedUnits: 24 }] });
     expect(await service.resolveUnitsPerPackForItemKey('heineken 0% 33cl', 't1')).toBe(24);
   });
+
+  it('countInStockUnit : la ligne cochee prime sur une plus ancienne, contenance 1', async () => {
+    const { service } = make({
+      mp: [
+        { itemName: 'Biere pression', packedUnits: 30, countInStockUnit: false },
+        { itemName: 'Biere pression', packedUnits: 30, countInStockUnit: true },
+      ],
+    });
+    expect(await service.resolveUnitsPerPackForItemKey('Biere pression', 't1')).toBe(1);
+  });
+
+  it('countInStockUnit : aucune ligne cochee, la plus ancienne reste retenue', async () => {
+    const { service } = make({
+      mp: [{ itemName: 'Biere pression', packedUnits: 30 }, { itemName: 'Biere pression', packedUnits: 12, countInStockUnit: false }],
+    });
+    expect(await service.resolveUnitsPerPackForItemKey('Biere pression', 't1')).toBe(30);
+  });
 });

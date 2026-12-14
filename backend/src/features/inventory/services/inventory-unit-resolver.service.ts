@@ -124,9 +124,26 @@ export class InventoryUnitResolverService {
     itemIds: string[],
     tenantId: string,
   ): Promise<Map<string, number>> {
+    return (await this.resolveInventoryPackaging(itemIds, tenantId)).upp;
+  }
+
+  /** Ids dont le Market Price (ou un homonyme, la ligne cochee primant) est coche
+   *  « compter en unite » : comptage et stock dans l'unite reelle, contenance 1 sans
+   *  conditionnement. Distingue ce mode d'un `1` « conditionnement inconnu ». */
+  async resolveCountInStockUnitItemIds(itemIds: string[], tenantId: string): Promise<Set<string>> {
+    return (await this.resolveInventoryPackaging(itemIds, tenantId)).unitMode;
+  }
+
+  /** Contenance d'inventaire par id + ensemble des ids en mode « compter en unite »
+   *  (le mode unite l'emporte sur la fiche menu item, comme la regle Market Price). */
+  async resolveInventoryPackaging(
+    itemIds: string[],
+    tenantId: string,
+  ): Promise<{ upp: Map<string, number>; unitMode: Set<string> }> {
     const out = new Map<string, number>();
+    const unitMode = new Set<string>();
     const ids = [...new Set(itemIds.filter(Boolean))];
-    if (!ids.length) return out;
+    if (!ids.length) return { upp: out, unitMode };
 
     // Un id compté peut être un MenuItem, un MarketPrice, un MenuComponent (voire un
     // Ingredient/Packaging, repli `sourceId`/`id` de componentIngredientId) : on lit
@@ -140,7 +157,7 @@ export class InventoryUnitResolverService {
       }),
       this.prisma.marketPrice.findMany({
         where: { tenantId, id: { in: ids } },
-        select: { id: true, itemName: true, packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true },
+        select: { id: true, itemName: true, packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true, countInStockUnit: true },
       }),
       this.prisma.menuComponent.findMany({
         where: { tenantId, id: { in: ids } },
@@ -168,7 +185,7 @@ export class InventoryUnitResolverService {
           }),
           this.prisma.marketPrice.findMany({
             where: { tenantId, deletedAt: null, itemName: { in: names } },
-            select: { itemName: true, packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true },
+            select: { itemName: true, packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true, countInStockUnit: true },
           }),
           this.prisma.menuComponent.findMany({
             where: { tenantId, deletedAt: null, name: { in: names } },
@@ -192,10 +209,13 @@ export class InventoryUnitResolverService {
       if (n && !miIntentByName.has(nk)) miIntentByName.set(nk, n);
     }
     const mpPackByName = new Map<string, number>();
+    const unitModeNames = new Set<string>();
     for (const r of mpByNameRows) {
       const n = marketPricePackSize(r);
       const nk = this.normalizeName(r.itemName);
-      if (n && !mpPackByName.has(nk)) mpPackByName.set(nk, n);
+      if (r.countInStockUnit === true) unitModeNames.add(nk);
+      // Premier gagne, sauf une ligne cochee « compter en unite » (contenance 1) qui prime.
+      if (n && (!mpPackByName.has(nk) || r.countInStockUnit === true)) mpPackByName.set(nk, n);
     }
     const compPackByName = new Map<string, number>();
     for (const r of compByNameRows) {
@@ -206,6 +226,13 @@ export class InventoryUnitResolverService {
 
     for (const id of ids) {
       const nk = this.normalizeName(nameById.get(id));
+      // Mode « compter en unite » : l'id est un Market Price coche, ou son nom l'est
+      // (la ligne cochee prime sur les homonymes et sur la fiche menu item).
+      if (mp.get(id)?.countInStockUnit === true || unitModeNames.has(nk)) {
+        unitMode.add(id);
+        out.set(id, 1);
+        continue;
+      }
       const v =
         intent(mi.get(id)?.inventoryNumberOfUnits) ??
         miIntentByName.get(nk) ??
@@ -216,6 +243,6 @@ export class InventoryUnitResolverService {
         1;
       out.set(id, v);
     }
-    return out;
+    return { upp: out, unitMode };
   }
 }
