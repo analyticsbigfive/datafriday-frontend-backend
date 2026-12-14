@@ -3,6 +3,7 @@
 // `utils/menuItemExpansion` (règle commune), et l'éclatement composant→ingrédients
 // pour `utils/bomPlanning` (feuille de course). `MAX_DEPTH` est porté par le module.
 import { marketPricePackSize } from '@/utils/marketPricePackSize'
+import { isUnitModeReference, anyUnitModeReference } from '@/utils/restockUnitMode'
 import { expandMenuItem, buildComponentLookup } from './menuItemExpansion'
 import {
   shopRecordMatchesElement,
@@ -636,6 +637,19 @@ export function computePackagingForQuantity(
 ) {
   const src = findStockReference(item, ingredients, components, menuItems, marketPrices)
   if (!src) return null
+
+  // Mode « compter en unité réelle » : le stock se lit en unité réelle (« 300 L »), jamais en
+  // colis ni en fûts. Pas de packaging : l'appelant retombe sur l'affichage en unités de recette.
+  // La ligne cochée prime sur ses homonymes (même règle que pickMarketPriceForName).
+  if (
+    isUnitModeReference(item) ||
+    anyUnitModeReference([
+      src,
+      ...findStockReferenceCandidates(item, ingredients, components, menuItems, marketPrices),
+    ])
+  ) {
+    return null
+  }
 
   // Référence principale d'abord ; si elle ne porte AUCUN conditionnement
   // exploitable, on continue sur les autres candidats (id puis nom) — cas Coca

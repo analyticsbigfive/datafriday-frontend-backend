@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../core/database/prisma.service';
 import { SpaceAccessService } from '../../../core/auth/space-access.service';
 import { SpaceMenuScopeService } from './space-menu-scope.service';
-import { marketPricePackSize } from '../../../shared/utils/market-price-pack-size';
+import { marketPricePackSize, packagingTypeOf, pickMarketPriceForName } from '../../../shared/utils/market-price-pack-size';
 
 /** Profil minimal nécessaire pour scoper une requête par espace accessible. */
 type SpaceScopedUser = { id: string; isSuperAdmin: boolean; isOwner: boolean; allSpacesAccess: boolean };
@@ -370,18 +370,48 @@ export class ShopStockInventoryService {
     // page 1 tronquée du catalogue (BUG-345-01, StorageInventorySection.vue).
     if (marketPriceIdByKey.size) {
       const marketPriceIds = [...new Set(marketPriceIdByKey.values())];
+      const select = {
+        id: true,
+        itemName: true,
+        packedUnits: true,
+        unitsPerPurchase: true,
+        inventoryPackaging: true,
+        purchasePackaging: true,
+        countInStockUnit: true,
+      };
       const marketPrices = await this.prisma.marketPrice.findMany({
         where: { tenantId, id: { in: marketPriceIds }, deletedAt: null },
-        select: { id: true, packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true },
+        select,
       });
       const marketPriceById = new Map(marketPrices.map((mp) => [mp.id, mp]));
+      // Plusieurs lignes MarketPrice de meme nom (fournisseurs) : la ligne cochee
+      // « compter en unite » prime sur la ligne liee. Requete bornee aux noms references.
+      const normName = (v: string | null | undefined) => String(v ?? '').trim().toLowerCase();
+      const itemNames = [...new Set(marketPrices.map((mp) => mp.itemName).filter(Boolean))];
+      const homonyms = itemNames.length
+        ? await this.prisma.marketPrice.findMany({
+            where: { tenantId, itemName: { in: itemNames }, deletedAt: null },
+            select,
+            orderBy: { createdAt: 'asc' },
+          })
+        : [];
+      const rowsByName = new Map<string, typeof marketPrices>();
+      for (const mp of homonyms) {
+        const k = normName(mp.itemName);
+        const list = rowsByName.get(k);
+        if (list) list.push(mp);
+        else rowsByName.set(k, [mp]);
+      }
       for (const [key, marketPriceId] of marketPriceIdByKey) {
         const line = lines.get(key);
-        const mp = marketPriceById.get(marketPriceId);
-        if (line && mp) {
-          line.unitsPerPack = marketPricePackSize(mp);
-          line.packagingType = mp.inventoryPackaging ?? null;
-        }
+        const linked = marketPriceById.get(marketPriceId);
+        if (!line || !linked) continue;
+        const sameName = rowsByName.get(normName(linked.itemName)) ?? [];
+        // La ligne liee reste le repli (sans flag, comportement inchange).
+        const picked = pickMarketPriceForName(sameName);
+        const mp = picked?.countInStockUnit === true ? picked : linked;
+        line.unitsPerPack = marketPricePackSize(mp);
+        line.packagingType = packagingTypeOf(mp);
       }
     }
 

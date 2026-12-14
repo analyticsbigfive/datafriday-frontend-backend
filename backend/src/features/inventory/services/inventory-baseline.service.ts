@@ -163,7 +163,7 @@ export class InventoryBaselineService {
       );
     }
 
-    const invUppByItemId = await this.inventoryUnitResolverService.resolveInventoryUnitsPerPack(
+    const { upp: invUppByItemId, unitMode } = await this.inventoryUnitResolverService.resolveInventoryPackaging(
       joined.map((j) => j.itemId),
       tenantId,
     );
@@ -178,7 +178,15 @@ export class InventoryBaselineService {
       const invUpp = Number(invUppByItemId.get(j.itemId));
       const q = invUpp > 0 ? invUpp : 1;
       const cur = expected.get(k) ?? { packed: 0, loose: 0, units: null as number | null, unitsPerPack: null as number | null };
-      if (q > 1) {
+      if (unitMode.has(j.itemId)) {
+        // Mode « compter en unite » : contenance 1, tout est exprime en unites. Le niveau est
+        // normalement rebase en unites (unitsPerPack 1) ; s'il porte encore un conditionnement,
+        // on le convertit plutot que d'additionner des futs et des litres.
+        const mUpp = j.logUpp && j.logUpp > 0 ? j.logUpp : 1;
+        const units = round2((cur.units ?? cur.packed + cur.loose) + j.packed * mUpp + j.loose);
+        const packed = Math.floor(units);
+        expected.set(k, { packed, loose: round2(units - packed), units, unitsPerPack: 1 });
+      } else if (q > 1) {
         // Le niveau a été tenu dans l'unité de la LOGISTIQUE ; les unités sont la
         // seule grandeur commune aux deux référentiels (BUG-239).
         const mUpp = j.logUpp ?? q;
@@ -265,7 +273,7 @@ export class InventoryBaselineService {
       [...firstKeyByNorm].map(([nk, itemKey]) => [nk, uppByKey.get(String(itemKey ?? '').trim()) ?? null]),
     );
     const itemIds = rows.flatMap((m) => idsFor(m));
-    const invUppByItemId = await this.inventoryUnitResolverService.resolveInventoryUnitsPerPack(itemIds, tenantId);
+    const { upp: invUppByItemId, unitMode } = await this.inventoryUnitResolverService.resolveInventoryPackaging(itemIds, tenantId);
     const round2 = (n: number) => Math.round(n * 100) / 100;
 
     for (const m of rows) {
@@ -282,7 +290,7 @@ export class InventoryBaselineService {
       // que la sortie `units` des attendus.
       const logUpp = uppByNormKey.get(this.inventoryUnitResolverService.normalizeName(m.itemKey));
       const delta =
-        invUpp > 1
+        invUpp > 1 || unitMode.has(itemId)
           ? (m.packedDelta ?? 0) * (logUpp && logUpp > 0 ? logUpp : invUpp) + (m.looseDelta ?? 0)
           : (m.packedDelta ?? 0) + (m.looseDelta ?? 0);
       net.set(k, round2((net.get(k) ?? 0) + delta));

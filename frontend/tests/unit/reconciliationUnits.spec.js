@@ -64,3 +64,14 @@ describe('buildPostEventReconciliationLines : unité archivée sur la ligne', ()
     expect(by.other).toMatchObject({ unit: null, unitsPerPack: null, packaging: null })
   })
 })
+
+describe('buildUnitInfoByItemId, Market Price coche compter en unite', () => {
+  it('le referentiel (1, sans colis) prime sur un article compte perime', () => {
+    const info = buildUnitInfoByItemId({
+      countedItems: [{ id: 'mp1', unit: 'L', inventoryQuantityPackaged: 30, inventoryPackaging: 'Fut' }],
+      marketPrices: [{ id: 'mp1', unit: 'L', countInStockUnit: true, inventoryPackaging: 'Fut', packedUnits: 30 }],
+    })
+    expect(info.mp1).toEqual({ unit: 'L', unitsPerPack: 1, packaging: null })
+    expect(formatQuantityWithPack(840, info.mp1, { formatNumber: fmt, ofWord: 'de' })).toBe('840 L')
+  })
+})

@@ -47,6 +47,14 @@ describe('buildPreEventExpected', () => {
     expect(out[K('el1', 'coke')]).toEqual({ packed: 1, loose: 12, units: 36 })
   })
 
+  it('q = 1 (unite reelle) : pas de re-decoupage, tout le total en unites', () => {
+    const out = buildPreEventExpected(
+      { expected: { el1: { biere: { packed: 3, loose: 0, units: 90, unitsPerPack: 30 } } } },
+      { unitsPerItemId: { biere: 1 } },
+    )
+    expect(out[K('el1', 'biere')]).toEqual({ packed: 90, loose: 0, units: 90 })
+  })
+
   it('leaves the server split untouched when both sides agree on the packed size', () => {
     const out = buildPreEventExpected(
       {

@@ -3,6 +3,7 @@ import {
   IsString,
   IsOptional,
   IsNumber,
+  IsBoolean,
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -146,4 +147,9 @@ export class CreateMarketPriceDto {
   @IsString()
   @IsOptional()
   inventoryPackaging?: string;
+
+  @ApiProperty({ required: false, description: "Ventilation et inventaires comptés dans l'unité réelle (ex. L) au lieu du conditionnement" })
+  @IsBoolean()
+  @IsOptional()
+  countInStockUnit?: boolean;
 }

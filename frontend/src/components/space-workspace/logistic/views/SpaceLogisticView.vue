@@ -623,6 +623,7 @@ import LogisticEventSelect from '@/components/space-workspace/logistic/LogisticE
 import { getLatestInventory } from '@/api/endpoints/inventory.api'
 import { downloadReconciliationCsv, downloadLossesCsv, getVentilationChecks, saveVentilationCheck } from '@/api/endpoints/logistics.api'
 import { getMarketPrices } from '@/api/endpoints/market.price.api'
+import { buildUnitModeNames, isUnitModeItem, effectiveUnitsPerPack } from '@/utils/countInStockUnit'
 import { listRestockPlans } from '@/api/endpoints/restock.api'
 import { ClipboardList, GitCompare, Download, TrendingDown } from 'lucide-vue-next'
 import WorkspacePanelToggle from '@/components/WorkspacePanelToggle.vue'
@@ -838,6 +839,8 @@ export default {
       // réelle des visuels ingrédients (MenuItem.picture quasi vide en base).
       // Chargé une fois via getMarketPrices() ; repli du champ item.picture backend.
       marketPriceImages: {},
+      // Noms d'articles comptés en unité réelle (MarketPrice.countInStockUnit), normalisés.
+      unitModeNames: new Set(),
     }
   },
   computed: {
@@ -1459,8 +1462,9 @@ export default {
           if (mp?.id && mp?.image) map[String(mp.id)] = mp.image
         }
         this.marketPriceImages = map
+        this.unitModeNames = buildUnitModeNames(arr)
         // Repli du filtre Fournisseur de la Ventilation (la feuille de réarmement prime).
-        this.ventilation.setMarketPrices(arr.map((mp) => ({ id: mp?.id, itemName: mp?.itemName, supplier: mp?.supplier, supplierId: mp?.supplierId })))
+        this.ventilation.setMarketPrices(arr.map((mp) => ({ id: mp?.id, itemName: mp?.itemName, supplier: mp?.supplier, supplierId: mp?.supplierId, countInStockUnit: mp?.countInStockUnit === true })))
       } catch (e) {
         console.warn('[SpaceLogistic] market prices images indisponibles:', e?.message)
       }
@@ -1485,6 +1489,8 @@ export default {
       return { id: entry.element.id, name: entry.element.name, packed: expected.packed, loose: expected.loose, floorGroupId: entry.element.floorGroupId ?? null }
     },
     unitsPerPackFor(elementId, item) {
+      // Mode unité réelle : contenance 1, le niveau persisté ne prime pas.
+      if (isUnitModeItem(item, this.unitModeNames)) return effectiveUnitsPerPack(true)
       const level = this.store.getters['logistics/levelFor'](elementId, item.name)
       // Niveau réel (dernier mouvement) prioritaire, sinon la valeur du référentiel
       // (résolue côté serveur depuis le market price lié à la denrée).

@@ -192,7 +192,7 @@
         </div>
 
         <div v-show="!mobile || isExpanded(item.id)" class="si-count-inputs" :class="{ 'si-count-inputs--readonly': itemReadonly(item) }">
-          <div class="si-count-field">
+          <div v-if="!isUnitMode(item)" class="si-count-field">
             <label class="si-count-label">{{ packedUnitsLabel(item) }}</label>
             <div class="si-count-stepper">
               <button type="button" class="si-step" aria-label="-" :disabled="itemReadonly(item)" @click.stop="stepValue(shop.element.id, item.id, 'packedUnits', -1)">
@@ -224,7 +224,7 @@
             </div>
           </div>
           <div class="si-count-field">
-            <label class="si-count-label">{{ t('invCountLooseUnits') }}</label>
+            <label class="si-count-label">{{ looseFieldLabel(item) }}</label>
             <div class="si-count-stepper">
               <button type="button" class="si-step" aria-label="-" :disabled="itemReadonly(item)" @click.stop="stepValue(shop.element.id, item.id, 'looseUnits', -1)">
                 <v-icon size="16">mdi-minus</v-icon>
@@ -293,6 +293,7 @@
 import { ref, computed, reactive, watch } from 'vue'
 import { useI18n } from '@/i18n/useI18n'
 import { conditionnementText, packFieldLabel } from '@/utils/packQuantityText'
+import { isUnitMode as isUnitModeFor } from '@/utils/inventoryUnitMode'
 import { formatUnits } from '@/composables/useFormatters'
 import { clampNumber, parseLocaleNumber, roundTo, stepBy } from '@/utils/number'
 
@@ -394,9 +395,24 @@ function expectedPackedLabel(item, n) {
   return `${t('invExpectedHint')} : ${text}`
 }
 function expectedLooseLabel(item, n) {
+  // Mode unité : le champ unique légende l'attendu total (emballé + vrac).
+  if (isUnitMode(item)) {
+    const e = props.expectedFor
+    const sum = (Number(e?.(props.shop.element.id, item.id, 'packed')) || 0) + (Number(n) || 0)
+    return item?.unit ? `${t('invExpectedHint')} : ${formatUnits(sum)} ${item.unit}` : `${t('invExpectedHint')} : ${formatUnits(sum)}`
+  }
   const unit = item?.unit
   if (!unit) return `${t('invExpectedHint')} : ${formatUnits(n)}`
   return t('invExpectedHintLoose').replace('{n}', formatUnits(n)).replace('{unit}', unit)
+}
+
+// Mode « unité réelle » : logique pure dans utils/inventoryUnitMode.js.
+function isUnitMode(item) {
+  return isUnitModeFor(item, props.getCount(props.shop.element.id, item?.id)?.packedUnits)
+}
+function looseFieldLabel(item) {
+  if (!isUnitMode(item)) return t('invCountLooseUnits')
+  return item?.unit ? `${t('invCountQuantity')} (${item.unit})` : t('invCountQuantity')
 }
 
 function packedUnitsLabel(item) {
