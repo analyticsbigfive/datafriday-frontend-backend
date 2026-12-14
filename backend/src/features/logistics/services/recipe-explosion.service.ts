@@ -5,7 +5,7 @@ import { StockItemKind } from '../dto/logistics.dto';
 import { salesByElementSince } from '../logistics.queries';
 import { StockItemIdentityService } from './stock-item-identity.service';
 import { SalesRawRow, ItemRef, ElementItem, RecipeCtx, MarketPriceByName } from '../logistics.types';
-import { marketPricePackSize } from '../../../shared/utils/market-price-pack-size';
+import { marketPricePackSize, packagingTypeOf } from '../../../shared/utils/market-price-pack-size';
 
 /**
  * Explosion des articles vendus en articles de stock (recettes, composants, conditionnements).
@@ -54,7 +54,7 @@ export class RecipeExplosionService {
               id: true,
               name: true,
               recipeUnit: true,
-              marketPrice: { select: { id: true, itemName: true, packedUnits: true, inventoryPackaging: true, unitsPerPurchase: true, purchasePackaging: true } },
+              marketPrice: { select: { id: true, itemName: true, packedUnits: true, inventoryPackaging: true, unitsPerPurchase: true, purchasePackaging: true, countInStockUnit: true } },
             },
           },
         },
@@ -100,7 +100,7 @@ export class RecipeExplosionService {
               id: true,
               name: true,
               recipeUnit: true,
-              marketPrice: { select: { id: true, itemName: true, packedUnits: true, inventoryPackaging: true, unitsPerPurchase: true, purchasePackaging: true } },
+              marketPrice: { select: { id: true, itemName: true, packedUnits: true, inventoryPackaging: true, unitsPerPurchase: true, purchasePackaging: true, countInStockUnit: true } },
             },
           },
         },
@@ -251,7 +251,9 @@ export class RecipeExplosionService {
       if (!isCombo && this.normYesNo(item.readyForSale) === 'Yes') continue;
       for (const line of item.ingredients ?? []) {
         const ing = line.ingredient;
-        if (ing?.name && !ing.marketPrice) unresolvedNames.add(ing.name.trim());
+        // Aussi les ingredients dont la ligne liee n'est pas cochee « compter en unite » : une ligne
+        // homonyme cochee (autre fournisseur) doit primer.
+        if (ing?.name && ing.marketPrice?.countInStockUnit !== true) unresolvedNames.add(ing.name.trim());
       }
     }
     // Tie-break homonymes délégué à resolveMarketPricesByName (ADR-0006) — clé relocalisée en
@@ -320,10 +322,13 @@ export class RecipeExplosionService {
       const ing = line.ingredient;
       const name = ing?.name?.trim();
       if (!name) continue;
-      const mp = ing.marketPrice ?? ctx.mpByName.get(name.toLowerCase());
+      const linked = ing.marketPrice;
+      const byName = ctx.mpByName.get(name.toLowerCase());
+      // La ligne cochee « compter en unite » prime (liee d'abord, puis homonyme), sinon la liee.
+      const mp = linked?.countInStockUnit === true ? linked : byName?.countInStockUnit === true ? byName : (linked ?? byName);
       refs.push({
         key: name, id: mp?.id ?? ing.id, kind: 'ingredient', refKind: mp ? 'marketPrice' : 'ingredient', unit: ing.recipeUnit ?? null,
-        marketPriceId: mp?.id ?? null, unitsPerPack: marketPricePackSize(mp), packagingType: mp?.inventoryPackaging ?? null, picture: null,
+        marketPriceId: mp?.id ?? null, unitsPerPack: marketPricePackSize(mp), packagingType: packagingTypeOf(mp), picture: null,
       });
       leafCount++;
     }

@@ -11,6 +11,7 @@ describe('VentilationDepositsService', () => {
       stockMovement: { groupBy: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       spaceElement: { findMany: jest.fn().mockResolvedValue([{ id: 'el-1', name: 'Océane 11' }]) },
       stockLevel: { findMany: jest.fn().mockResolvedValue([]) },
+      marketPrice: { findMany: jest.fn().mockResolvedValue([]) },
     };
     logistics = { writeReversal: jest.fn().mockResolvedValue({}), getElementItems: jest.fn().mockResolvedValue([]) };
     service = new VentilationDepositsService(prisma, logistics, logistics);
@@ -85,6 +86,19 @@ describe('VentilationDepositsService', () => {
     const sizes = await service.packSizes('space-1', 'tenant-1', ['el-1']);
     expect(sizes).toEqual([
       { elementId: 'el-1', itemName: 'Coca', unitsPerPack: 12 },
+      { elementId: 'el-1', itemName: 'Eau', unitsPerPack: 6 },
+    ]);
+  });
+
+  it('un article coche « compter en unite » a une taille de pack 1, meme si le niveau existant porte 30', async () => {
+    prisma.stockLevel.findMany.mockResolvedValueOnce([{ elementId: 'el-1', itemKey: 'Biere Fut', unitsPerPack: 30 }]);
+    prisma.marketPrice.findMany.mockResolvedValueOnce([{ itemName: 'bière fut' }]);
+    logistics.getElementItems.mockResolvedValueOnce([
+      { elementId: 'el-1', items: [{ name: 'Biere Fut', unitsPerPack: 30 }, { name: 'Eau', unitsPerPack: 6 }] },
+    ]);
+    const sizes = await service.packSizes('space-1', 'tenant-1', ['el-1']);
+    expect(sizes).toEqual([
+      { elementId: 'el-1', itemName: 'Biere Fut', unitsPerPack: 1 },
       { elementId: 'el-1', itemName: 'Eau', unitsPerPack: 6 },
     ]);
   });

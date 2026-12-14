@@ -260,8 +260,11 @@ export function packSizeLookup(packSizes) {
  * @param {{quantity:number, packs:number|null}} row ligne de groupDepositLinesByItem
  * @param {number|null} logisticUnitsPerPack taille de pack Logistic de la destination
  * @param {number|null} [sheetUnitsPerPack] taille du colis de la feuille (repli d'affichage)
+ * @param {boolean} [unitMode] article compté en unité réelle : contenance 1, un « pack » = 1 unité,
+ *   sans regarder la taille de pack Logistic (un ancien niveau peut encore en porter une)
  */
-export function depositPrefill(row, logisticUnitsPerPack, sheetUnitsPerPack = null) {
+export function depositPrefill(row, logisticUnitsPerPack, sheetUnitsPerPack = null, unitMode = false) {
+  if (unitMode) return { packs: Math.ceil(Number(row?.quantity) || 0), unitsPerPack: 1 }
   const upp = Number(logisticUnitsPerPack) > 0 ? Number(logisticUnitsPerPack) : null
   if (upp) return { packs: Math.ceil((Number(row?.quantity) || 0) / upp), unitsPerPack: upp }
   return { packs: row?.packs ?? null, unitsPerPack: Number(sheetUnitsPerPack) > 0 ? Number(sheetUnitsPerPack) : null }

@@ -193,6 +193,7 @@ import { putElementInventory } from '@/api/endpoints/builder-v2.api'
 import { getStorageInventory } from '@/api/endpoints/menu.api'
 import { normalizeType } from '../../../constants/elementTaxonomy'
 import { translatePackagingType, pluralize } from '@/utils/packagingTypeTranslations'
+import { isUnitModeItem } from '@/utils/countInStockUnit'
 import { useBufferPacks } from '@/composables/useBufferPacks'
 import { marketPricePackSize, packSizeMissing } from '@/utils/marketPricePackSize'
 
@@ -314,7 +315,8 @@ const packInfoByName = computed(() => {
   const map = new Map()
   for (const line of derived.value) {
     const key = String(line?.name ?? '').trim().toLowerCase()
-    if (!key || !line?.unitsPerPack) continue
+    // Mode unité réelle (contenance 1, sans type) : pas de colis, on reste sur l'unité brute.
+    if (!key || !line?.unitsPerPack || isUnitModeItem(line)) continue
     if (!map.has(key)) map.set(key, { unitsPerPack: line.unitsPerPack, packagingType: line.packagingType ?? null })
   }
   return map

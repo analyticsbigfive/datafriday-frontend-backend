@@ -1,4 +1,4 @@
-import { marketPricePackSize } from '@/utils/marketPricePackSize'
+import { marketPricePackSize, packagingTypeOf, pickMarketPriceForName } from '@/utils/marketPricePackSize'
 import { normalizeItemName } from '@/utils/storageStoredFilter'
 
 /** Quantité par paquet d'un Market Price : règle unique de marketPricePackSize. */
@@ -12,13 +12,14 @@ function resolveQtyPackaged(mp) {
  */
 export function resolveMarketPrice(ref, marketPrices) {
   const list = Array.isArray(marketPrices) ? marketPrices : []
-  const key = normalizeItemName(ref?.name)
   const refId = ref?.marketPriceId != null && ref.marketPriceId !== '' ? String(ref.marketPriceId) : null
-  return (
-    (refId ? list.find((m) => m?.id != null && String(m.id) === refId) : null) ||
-    (key ? list.find((m) => normalizeItemName(m?.itemName) === key) : null) ||
-    null
-  )
+  const byId = refId ? list.find((m) => m?.id != null && String(m.id) === refId) : null
+  // Plusieurs lignes de même nom : celle cochée « compter en unité » prime sur l'id et l'ordre.
+  const key = normalizeItemName(byId?.itemName ?? ref?.name)
+  const sameName = key ? list.filter((m) => normalizeItemName(m?.itemName) === key) : []
+  const checked = sameName.find((m) => m?.countInStockUnit === true)
+  if (checked) return checked
+  return byId || pickMarketPriceForName(sameName, normalizeItemName) || null
 }
 
 /**
@@ -42,9 +43,10 @@ export function buildManualStorageItem(row, marketPrices) {
     picture: mp?.image ?? null,
     marketPriceId: mp?.id ?? rowId,
     unit: mp?.unit ?? row?.unit ?? null,
+    countInStockUnit: mp?.countInStockUnit === true,
     inventoryPackagingId: mp?.inventoryPackagingId ?? null,
     inventoryQuantityPackaged: mp ? (resolveQtyPackaged(mp) ?? null) : null,
-    inventoryPackaging: mp?.inventoryPackaging ?? null,
+    inventoryPackaging: mp ? packagingTypeOf(mp) : null,
     usedIn: [],
     isManual: true,
   }

@@ -19,6 +19,7 @@
 import { getLogisticsStock } from '@/api/endpoints/logistics.api'
 import { normalizeExpected } from '@/store/modules/logistics'
 import { normalizeStr } from '@/utils/predictiveAnalytics'
+import { isUnitModeItem } from '@/utils/countInStockUnit'
 
 function keyOf(elementId, itemName) {
   return `${elementId}::${normalizeStr(itemName)}`
@@ -55,9 +56,13 @@ export async function loadLogisticRemainingIndex({ spaceId, configIds } = {}) {
       // Logistique affiche, ex. « 30 L/Fût »), puis un autre niveau du même article.
       // Un StockLevel sans unitsPerPack serait sinon lu en unités (15 fûts = 15 L).
       const packByName = {}
+      // Articles comptés en unité réelle : la contenance 1 du référentiel prime sur un
+      // unitsPerPack persisté d'un ancien niveau.
+      const unitModeKeys = new Set()
       for (const el of data?.elements || []) {
         for (const it of el?.items || []) {
           const nk = normalizeStr(it?.name)
+          if (nk && isUnitModeItem(it)) unitModeKeys.add(nk)
           if (nk && !unitByName[nk]) unitByName[nk] = it.unit || ''
           if (nk && !(packByName[nk] > 0) && Number(it?.unitsPerPack) > 0) packByName[nk] = Number(it.unitsPerPack)
         }
@@ -75,7 +80,10 @@ export async function loadLogisticRemainingIndex({ spaceId, configIds } = {}) {
       for (const level of data?.levels || []) {
         const k = keyOf(level.elementId, level.itemKey)
         const consumed = consumptionByKey[k] || 0
-        const unitsPerPack = Number(level.unitsPerPack) > 0 ? level.unitsPerPack : packByName[normalizeStr(level.itemKey)] ?? null
+        const levelKey = normalizeStr(level.itemKey)
+        const unitsPerPack = unitModeKeys.has(levelKey)
+          ? 1
+          : Number(level.unitsPerPack) > 0 ? level.unitsPerPack : packByName[levelKey] ?? null
         const { packed, loose } = normalizeExpected(
           level.packedUnits,
           (level.looseUnits ?? 0) - consumed,

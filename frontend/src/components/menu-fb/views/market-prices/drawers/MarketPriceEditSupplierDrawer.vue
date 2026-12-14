@@ -284,6 +284,7 @@
                 <NumberField v-model="form.packedUnits" :decimals="2" :min="0" :empty-value="0" class="mpesd-inline-input" style="width: 80px;" />
                 <span class="mpesd-sentence-text">{{ form.unit || '…' }} .</span>
               </div>
+              <MarketPriceCountUnitCheckbox v-model="form.countInStockUnit" :unit="form.unit" :locale="locale" :is-dark="isDark" />
             </div>
 
             <!-- Dialog partagé « Add a packaging » (extrait — voir composant) -->
@@ -373,12 +374,13 @@ import MarketPriceSearchSelect from '../components/MarketPriceSearchSelect.vue';
 import MarketPriceNewCategoryDialog from '../dialogs/MarketPriceNewCategoryDialog.vue';
 import MarketPriceNewIndustrialDialog from '../dialogs/MarketPriceNewIndustrialDialog.vue';
 import MarketPriceNewPackagingDialog from '../dialogs/MarketPriceNewPackagingDialog.vue';
+import MarketPriceCountUnitCheckbox from '../components/MarketPriceCountUnitCheckbox.vue';
 import NumberField from '@/components/common/NumberField.vue';
 import { formatCurrencyDetailed } from '@/composables/useFormatters';
 
 export default {
   name: 'MarketPriceEditSupplierDrawer',
-  components: { AlertCircle, Check, ImagePlus, Package, Pencil, PlusCircle, Save, Tag, Truck, X, MarketPriceSearchSelect, MarketPriceNewTypeDialog, MarketPriceNewCategoryDialog, MarketPriceNewIndustrialDialog, MarketPriceNewPackagingDialog, NumberField },
+  components: { AlertCircle, Check, ImagePlus, Package, Pencil, PlusCircle, Save, Tag, Truck, X, MarketPriceSearchSelect, MarketPriceNewTypeDialog, MarketPriceNewCategoryDialog, MarketPriceNewIndustrialDialog, MarketPriceNewPackagingDialog, MarketPriceCountUnitCheckbox, NumberField },
   props: {
     modelValue: { type: Boolean, default: false },
     item: { type: Object, default: null },
@@ -422,6 +424,7 @@ export default {
         unit: '',
         recipeUnit: '',
         inventoryPackaging: '',
+        countInStockUnit: false,
         storageType: '',
         unitsPerPurchase: 0,
         price: 0,
@@ -626,6 +629,7 @@ export default {
           recipeUnit: this.item?.recipeUnit || this.row?.recipeUnit || '',
           purchasePackaging: this.row?.purchasePackaging || '',
           inventoryPackaging: this.row?.inventoryPackaging || '',
+          countInStockUnit: this.row?.countInStockUnit === true,
           storageType: this.row?.storageType || '',
           unitsPerPurchase: Number(this.row?.unitsPerPurchase) || 0,
           price: Number(this.row?.price) || 0,
@@ -830,6 +834,7 @@ export default {
           recipeUnit: this.form.recipeUnit || '',
           purchasePackaging: this.form.purchasePackaging || '',
           inventoryPackaging: this.form.inventoryPackaging || '',
+          countInStockUnit: this.form.countInStockUnit === true,
           storageType: this.form.storageType || '',
           unitsPerPurchase: Number(this.form.unitsPerPurchase) || 0,
           price: Number(this.form.price) || 0,

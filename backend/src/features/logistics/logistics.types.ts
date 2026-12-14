@@ -61,6 +61,7 @@ export type MarketPriceByName = {
   unitsPerPurchase: number | null;
   inventoryPackaging: string | null;
   purchasePackaging: string | null;
+  countInStockUnit?: boolean | null;
 };
 
 export type RecipeCtx = {

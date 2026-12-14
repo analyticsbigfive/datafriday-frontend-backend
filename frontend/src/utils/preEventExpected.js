@@ -49,6 +49,12 @@ export function buildPreEventExpected(baselineResponse, { unitsPerItemId } = {})
       // Le serveur et l'écran s'accordent (ou l'un des deux ne sait pas) →
       // on garde tel quel. Sinon on re-découpe le MÊME total d'unités dans
       // l'unité du champ Packed affiché : le hint légende enfin son champ.
+      // q = 1 : écran en unité réelle (pas de colis), aucun re-découpage entier/reste : tout le
+      // total reste en unités (l'écran additionne packed + loose pour son champ unique).
+      if (q === 1 && units != null && srvUpp !== 1) {
+        out[expectedKey(elementId, itemId)] = { packed: units, loose: 0, units }
+        continue
+      }
       if (units == null || !q || !srvUpp || q === srvUpp) {
         out[expectedKey(elementId, itemId)] = { packed: srvPacked, loose: srvLoose, units }
         continue

@@ -4,7 +4,7 @@ import { PrismaService } from '../../../core/database/prisma.service';
 import { ElementRef, MarketPriceByName } from '../logistics.types';
 import { canAdoptStockLevelByName } from '../stock-level-identity';
 import { escapeLikePattern } from '../../../shared/utils/like-pattern';
-import { marketPricePackSize } from '../../../shared/utils/market-price-pack-size';
+import { marketPricePackSize, pickMarketPriceForName } from '../../../shared/utils/market-price-pack-size';
 
 /**
  * Identité d'un article de stock (ADR-0006), conditionnement et application d'un delta à un niveau.
@@ -158,7 +158,7 @@ export class StockItemIdentityService {
     const [marketPrices, components, menuItems] = await Promise.all([
       this.prisma.marketPrice.findMany({
         where: { tenantId, deletedAt: null, OR: insensitive('itemName') },
-        select: { itemName: true, packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true },
+        select: { itemName: true, packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true, countInStockUnit: true },
         orderBy: { createdAt: 'asc' },
       }),
       this.prisma.menuComponent.findMany({
@@ -180,7 +180,7 @@ export class StockItemIdentityService {
     };
     for (const name of names) {
       const matches = matcher(name);
-      const mp = marketPrices.find((r) => matches(r.itemName));
+      const mp = pickMarketPriceForName(marketPrices.filter((r) => matches(r.itemName)));
       const mpPack = marketPricePackSize(mp);
       if (mpPack) { result.set(name, mpPack); continue; }
       const comp = components.find((r) => matches(r.name));
@@ -216,12 +216,21 @@ export class StockItemIdentityService {
     if (!names.length) return map;
     const rows = await this.prisma.marketPrice.findMany({
       where: { tenantId, deletedAt: null, itemName: { in: names } },
-      select: { id: true, itemName: true, packedUnits: true, inventoryPackaging: true, unitsPerPurchase: true, purchasePackaging: true },
+      select: { id: true, itemName: true, packedUnits: true, inventoryPackaging: true, unitsPerPurchase: true, purchasePackaging: true, countInStockUnit: true },
       orderBy: { createdAt: 'asc' },
     });
+    const grouped = new Map<string, typeof rows>();
     for (const mp of rows) {
       const key = mp.itemName.trim();
-      if (key && !map.has(key)) map.set(key, mp);
+      if (!key) continue;
+      const list = grouped.get(key);
+      if (list) list.push(mp);
+      else grouped.set(key, [mp]);
+    }
+    // La ligne cochee « compter en unite » prime, sinon la plus ancienne (rows triees createdAt asc).
+    for (const [key, list] of grouped) {
+      const picked = pickMarketPriceForName(list);
+      if (picked) map.set(key, picked);
     }
     return map;
   }

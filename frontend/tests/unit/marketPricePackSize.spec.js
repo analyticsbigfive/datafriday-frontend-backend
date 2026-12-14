@@ -1,4 +1,4 @@
-import { marketPricePackSize, packSizeMissing } from '@/utils/marketPricePackSize'
+import { marketPricePackSize, packSizeMissing, pickMarketPriceForName, packagingTypeOf } from '@/utils/marketPricePackSize'
 
 describe('marketPricePackSize', () => {
   it('prend inventoryQuantityPackaged quand il existe', () => {
@@ -62,5 +62,25 @@ describe('packSizeMissing', () => {
   it('sans type de conditionnement ou Market Price absent : pas d alerte', () => {
     expect(packSizeMissing({ unit: 'kg' })).toBe(false)
     expect(packSizeMissing(null)).toBe(false)
+  })
+})
+
+describe('countInStockUnit (compter en unite reelle)', () => {
+  const flagged = { countInStockUnit: true, unit: 'L', inventoryPackaging: 'Fut', packedUnits: 30 }
+  it('contenance 1 et pas d alerte contenance', () => {
+    expect(marketPricePackSize(flagged)).toBe(1)
+    expect(packSizeMissing({ countInStockUnit: true, inventoryPackaging: 'Fut' })).toBe(false)
+  })
+  it('packagingTypeOf : null si coche, sinon le type', () => {
+    expect(packagingTypeOf(flagged)).toBeNull()
+    expect(packagingTypeOf({ inventoryPackaging: 'Fut' })).toBe('Fut')
+    expect(packagingTypeOf(null)).toBeNull()
+  })
+  it('pickMarketPriceForName : la ligne cochee prime, sinon la premiere', () => {
+    const a = { id: 'a', itemName: 'Biere' }
+    const b = { id: 'b', itemName: ' biere ', countInStockUnit: true }
+    expect(pickMarketPriceForName([a, b]).id).toBe('b')
+    expect(pickMarketPriceForName([a, { id: 'c', itemName: 'Biere' }]).id).toBe('a')
+    expect(pickMarketPriceForName([])).toBeNull()
   })
 })

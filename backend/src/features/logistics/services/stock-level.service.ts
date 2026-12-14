@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../core/database/prisma.service';
 import { SpaceAccessService } from '../../../core/auth/space-access.service';
 import { pickNextEventBeforeDoorsOpen } from '../../../shared/utils/event-window.util';
+import { packagingTypeOf } from '../../../shared/utils/market-price-pack-size';
 import { eventSalesByElement } from '../logistics.queries';
 import { LogisticsElementScopeService } from './logistics-element-scope.service';
 import { RecipeExplosionService } from './recipe-explosion.service';
@@ -261,11 +262,11 @@ export class StockLevelService {
     // catalogue tenant), au lieu de figer packagingType à null alors que l'info
     // est à portée d'un simple hop.
     const orphanMarketPriceIds = [...new Set(orphanEntries.map((o) => o.level.marketPriceId).filter(Boolean))] as string[];
-    const orphanMarketPriceById = new Map<string, { inventoryPackaging: string | null }>();
+    const orphanMarketPriceById = new Map<string, { inventoryPackaging: string | null; countInStockUnit: boolean }>();
     if (orphanMarketPriceIds.length) {
       const rows = await this.prisma.marketPrice.findMany({
         where: { tenantId, id: { in: orphanMarketPriceIds }, deletedAt: null },
-        select: { id: true, inventoryPackaging: true },
+        select: { id: true, inventoryPackaging: true, countInStockUnit: true },
       });
       for (const mp of rows) orphanMarketPriceById.set(mp.id, mp);
     }
@@ -281,7 +282,7 @@ export class StockLevelService {
         unit: null,
         marketPriceId: level.marketPriceId ?? null,
         unitsPerPack: level.unitsPerPack ?? null,
-        packagingType: level.marketPriceId ? orphanMarketPriceById.get(level.marketPriceId)?.inventoryPackaging ?? null : null,
+        packagingType: level.marketPriceId ? packagingTypeOf(orphanMarketPriceById.get(level.marketPriceId)) : null,
         picture: null,
         usedIn: [],
       });

@@ -20,6 +20,8 @@ import { buildRestockNeedIndex } from '@/composables/usePredictedNeed'
 import { readViewMode, writeViewMode, normalizeViewMode } from '@/utils/ventilationViewMode'
 import { buildSupplierIndex, supplierOptions as buildSupplierOptions, filterGroupsBySupplier } from '@/utils/ventilationSuppliers'
 import { exactDepositShare, activeRowDeposits } from '@/utils/ventilationRowDeposit'
+import { buildUnitModeNames, effectiveUnitsPerPack } from '@/utils/countInStockUnit'
+import { normalizeStr } from '@/utils/predictiveAnalytics'
 import {
   pickPlansForEvents,
   mergeRestockPlans,
@@ -97,6 +99,8 @@ export function useLogisticVentilation({ store, t }) {
   function setMarketPrices(list) {
     marketPrices.value = Array.isArray(list) ? list : []
   }
+  // Articles comptés en unité réelle (catalogue : countInStockUnit coché prime à nom égal).
+  const unitModeNames = computed(() => buildUnitModeNames(marketPrices.value))
 
   function reset(nextEventIds = []) {
     plan.value = null
@@ -179,7 +183,10 @@ export function useLogisticVentilation({ store, t }) {
     if (stockReady) await stockReady
     const enriched = sums.map((d) => ({
       ...d,
-      unitsPerPack: store.getters['logistics/levelFor'](d.elementId, d.itemKey)?.unitsPerPack || null,
+      unitsPerPack: effectiveUnitsPerPack(
+        unitModeNames.value.has(normalizeStr(d.itemKey)),
+        store.getters['logistics/levelFor'](d.elementId, d.itemKey)?.unitsPerPack,
+      ),
     }))
     lines.value = buildDepositLines(plan.value, enriched)
     sheetLines.value = buildDepositLines(plan.value, enriched, { keepCovered: true })
@@ -187,13 +194,15 @@ export function useLogisticVentilation({ store, t }) {
 
   /** Cible de dépôt d'une ligne (drawer et checkmark) : même conditionnement, mêmes feuilles. */
   function depositTargetFor({ group, row }, { item = null, logisticUnitsPerPack = null } = {}) {
-    const prefill = depositPrefill(row, logisticUnitsPerPack, group.unitsPerPack)
+    // Mode unité réelle : dépôt en unités (contenance 1, pas de type de conditionnement).
+    const unitMode = unitModeNames.value.has(normalizeStr(group.itemName))
+    const prefill = depositPrefill(row, unitMode ? 1 : logisticUnitsPerPack, unitMode ? 1 : group.unitsPerPack)
     return {
       itemKey: group.itemKey,
       itemName: group.itemName,
       shopName: row.shopName,
       unit: item?.unit || group.unit,
-      packagingType: item?.packagingType || group.packagingType,
+      packagingType: unitMode ? null : item?.packagingType || group.packagingType,
       unitsPerPack: prefill.unitsPerPack,
       quantity: row.quantity,
       packs: prefill.packs,
