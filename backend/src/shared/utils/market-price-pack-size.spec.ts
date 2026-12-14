@@ -1,4 +1,4 @@
-import { marketPricePackSize } from './market-price-pack-size';
+import { marketPricePackSize, packagingTypeOf, pickMarketPriceForName } from './market-price-pack-size';
 
 describe('marketPricePackSize', () => {
   it('Coca-Cola reel : Carton/Carton, packedUnits=1, unitsPerPurchase=24 donne 24', () => {
@@ -37,5 +37,35 @@ describe('marketPricePackSize', () => {
 
   it('types vides ne comptent pas comme identiques', () => {
     expect(marketPricePackSize({ inventoryPackaging: '', purchasePackaging: '', packedUnits: null, unitsPerPurchase: 6 })).toBeNull();
+  });
+});
+
+describe('countInStockUnit', () => {
+  it('flag vrai : contenance 1 meme avec colis de 24', () => {
+    expect(
+      marketPricePackSize({ inventoryPackaging: 'Carton', purchasePackaging: 'Carton', packedUnits: 24, countInStockUnit: true }),
+    ).toBe(1);
+  });
+
+  it('flag faux ou absent : comportement inchange', () => {
+    expect(marketPricePackSize({ packedUnits: 24, countInStockUnit: false })).toBe(24);
+    expect(marketPricePackSize({ packedUnits: 24 })).toBe(24);
+  });
+
+  it('packagingTypeOf : null si flag, sinon inventoryPackaging', () => {
+    expect(packagingTypeOf({ inventoryPackaging: 'Fut', countInStockUnit: true })).toBeNull();
+    expect(packagingTypeOf({ inventoryPackaging: 'Fut', countInStockUnit: false })).toBe('Fut');
+    expect(packagingTypeOf({})).toBeNull();
+    expect(packagingTypeOf(null)).toBeNull();
+  });
+
+  it('pickMarketPriceForName : cochee d abord, sinon premiere', () => {
+    const a: { id: string; countInStockUnit?: boolean } = { id: 'a', countInStockUnit: false };
+    const b: { id: string; countInStockUnit?: boolean } = { id: 'b', countInStockUnit: true };
+    const c: { id: string; countInStockUnit?: boolean } = { id: 'c' };
+    expect(pickMarketPriceForName([a, b])).toBe(b);
+    expect(pickMarketPriceForName([c, a])).toBe(c);
+    expect(pickMarketPriceForName([])).toBeNull();
+    expect(pickMarketPriceForName(null)).toBeNull();
   });
 });

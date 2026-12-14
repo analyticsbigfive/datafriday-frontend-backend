@@ -17,7 +17,7 @@ const positive = (v) => {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
-import { marketPricePackSize } from '@/utils/marketPricePackSize'
+import { marketPricePackSize, packagingTypeOf } from '@/utils/marketPricePackSize'
 
 /**
  * @param {object} params
@@ -32,7 +32,8 @@ export function buildUnitInfoByItemId({ countedItems = [], marketPrices = [] } =
     mpById.set(String(mp.id), {
       unit: mp.unit ? String(mp.unit).trim() : null,
       unitsPerPack: positive(marketPricePackSize(mp)),
-      packaging: mp.inventoryPackaging ? String(mp.inventoryPackaging).trim() : null,
+      packaging: packagingTypeOf(mp) ? String(packagingTypeOf(mp)).trim() : null,
+      countInStockUnit: mp.countInStockUnit === true,
     })
   }
   const out = {}
@@ -40,6 +41,11 @@ export function buildUnitInfoByItemId({ countedItems = [], marketPrices = [] } =
     if (it?.id == null) continue
     const id = String(it.id)
     const mp = mpById.get(id) || (it.marketPriceId != null ? mpById.get(String(it.marketPriceId)) : null) || {}
+    // Market Price coché « compter en unité » : le référentiel (1, sans colis) prime.
+    if (mp.countInStockUnit) {
+      out[id] = { unit: (it.unit ? String(it.unit).trim() : null) || mp.unit || null, unitsPerPack: 1, packaging: null }
+      continue
+    }
     out[id] = {
       unit: (it.unit ? String(it.unit).trim() : null) || mp.unit || null,
       unitsPerPack: positive(it.inventoryQuantityPackaged) || mp.unitsPerPack || null,
@@ -47,7 +53,9 @@ export function buildUnitInfoByItemId({ countedItems = [], marketPrices = [] } =
     }
   }
   // Articles du catalogue non comptés (ligne vendue seulement) : repli direct.
-  for (const [id, info] of mpById) if (!out[id]) out[id] = info
+  for (const [id, info] of mpById) {
+    if (!out[id]) out[id] = { unit: info.unit, unitsPerPack: info.unitsPerPack, packaging: info.packaging }
+  }
   return out
 }
 

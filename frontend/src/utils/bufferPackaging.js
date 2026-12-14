@@ -1,4 +1,4 @@
-import { marketPricePackSize } from '@/utils/marketPricePackSize'
+import { marketPricePackSize, packagingTypeOf } from '@/utils/marketPricePackSize'
 import { translatePackagingType, pluralize } from '@/utils/packagingTypeTranslations'
 import { resolveMarketPrice } from '@/utils/storageManualItem'
 
@@ -44,7 +44,7 @@ export function formatPacks(value, locale = 'fr') {
  * @param {{plural?:boolean}} [opts]
  */
 export function packLabelOf(mp, t, locale = 'fr', { plural = false } = {}) {
-  const rawType = translatePackagingType(mp?.inventoryPackaging ? String(mp.inventoryPackaging).trim() : '', locale)
+  const rawType = translatePackagingType(packagingTypeOf(mp) ? String(packagingTypeOf(mp)).trim() : '', locale)
   const unit = mp?.unit ? String(mp.unit).trim() : ''
   if (rawType) {
     const type = String(rawType).toLowerCase()
@@ -92,6 +92,8 @@ export const marketPriceOf = resolveMarketPrice
 
 /** Vrai si le Market Price porte un conditionnement (type ou contenance). */
 export function hasPackaging(mp) {
+  // Compté en unité réelle : jamais de conditionnement, la quantité se dit « 300 L ».
+  if (mp?.countInStockUnit === true) return false
   return !!(mp && (mp.inventoryPackaging || explicitPackSize(mp)))
 }
 

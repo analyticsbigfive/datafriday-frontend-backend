@@ -393,6 +393,7 @@
                 <span class="info-card__unit-badge">{{ form.unit || '—' }}</span>
                 <span class="info-label info-label--dot">.</span>
               </div>
+              <MarketPriceCountUnitCheckbox v-model="form.countInStockUnit" :unit="form.unit" :locale="locale" :is-dark="isDark" />
             </div>
 
             <!-- Dialog — Packaging creation -->
@@ -481,12 +482,13 @@ import MarketPriceSearchSelect from '../components/MarketPriceSearchSelect.vue';
 import MarketPriceNewCategoryDialog from '../dialogs/MarketPriceNewCategoryDialog.vue';
 import MarketPriceNewIndustrialDialog from '../dialogs/MarketPriceNewIndustrialDialog.vue';
 import MarketPriceNewPackagingDialog from '../dialogs/MarketPriceNewPackagingDialog.vue';
+import MarketPriceCountUnitCheckbox from '../components/MarketPriceCountUnitCheckbox.vue';
 import NumberField from '@/components/common/NumberField.vue';
 
 
 export default {
   name: 'MarketPriceCreateDrawer',
-  components: { AlertCircle, ArrowLeft, ArrowRight, Camera, Check, Image, ImagePlus, List, Package, Pencil, PlusCircle, Save, Shapes, ShoppingBasket, Tag, Trash2, Truck, X, MarketPriceSearchSelect, MarketPriceNewTypeDialog, MarketPriceNewCategoryDialog, MarketPriceNewIndustrialDialog, MarketPriceNewPackagingDialog, NumberField },
+  components: { AlertCircle, ArrowLeft, ArrowRight, Camera, Check, Image, ImagePlus, List, Package, Pencil, PlusCircle, Save, Shapes, ShoppingBasket, Tag, Trash2, Truck, X, MarketPriceSearchSelect, MarketPriceNewTypeDialog, MarketPriceNewCategoryDialog, MarketPriceNewIndustrialDialog, MarketPriceNewPackagingDialog, MarketPriceCountUnitCheckbox, NumberField },
   props: {
     modelValue: { type: Boolean, default: false },
     // initialData: when set, pre-fills form for "add supplier to existing item" (step 2)
@@ -819,6 +821,7 @@ export default {
         packingLength: 0,
         purchasePackaging: '',
         inventoryPackaging: '',
+        countInStockUnit: false,
         storageType: '',
       };
     },
@@ -1109,6 +1112,7 @@ export default {
           purchaseUnitConversion: Number(this.form.purchaseUnitConversion) || 1,
           purchasePackaging: this.form.purchasePackaging || '',
           inventoryPackaging: this.form.inventoryPackaging || '',
+          countInStockUnit: this.form.countInStockUnit === true,
           unitsPerPurchase: Number(this.form.unitsPerPurchase) || 0,
           pricePerUnit: Number(this.form.pricePerUnit) || 0,
           packedUnits: Number(this.form.packedUnits) || 0,
@@ -1118,6 +1122,7 @@ export default {
           packingLength: Number(this.form.packingLength) || 0,
           purchasePackaging: this.form.purchasePackaging || '',
           inventoryPackaging: this.form.inventoryPackaging || '',
+          countInStockUnit: this.form.countInStockUnit === true,
           storageType: this.form.storageType || '',
         };
 

@@ -220,6 +220,7 @@ import { createIndustrial } from '@/api/endpoints/industrial.api';
 import { createMarketPriceType, createMarketPriceCategory } from '@/api/endpoints/market.price.api';
 import { supabase } from '@/lib/supabase';
 import { runWithConcurrency } from '@/utils/asyncPool';
+import { parseCsvBoolean } from '@/utils/csvBoolean';
 
 // Un gros import (des centaines/milliers de lignes) envoyé en une seule requête dépasse le
 // timeout Axios de 60s (cf. src/api/client.js) bien avant que le backend n'ait fini de traiter
@@ -402,6 +403,7 @@ export default {
         { key: 'industrialName',         required: false },
         { key: 'image',                  required: false },
         { key: 'packedUnits',            required: false },
+        { key: 'countInStockUnit',       required: false },
         { key: 'numberOfUnits',          required: false },
         { key: 'packingLength',          required: false },
         { key: 'packingWidth',           required: false },
@@ -471,6 +473,7 @@ export default {
           f_industrialName: 'Industrial',
           f_image: 'Image URL',
           f_packedUnits: 'Packed Units',
+          f_countInStockUnit: 'Count in stock unit (yes/no)',
           f_numberOfUnits: 'Number of Units',
           f_packingLength: 'Packing Length (cm)',
           f_packingWidth: 'Packing Width (cm)',
@@ -538,6 +541,7 @@ export default {
           f_industrialName: 'Industriel',
           f_image: 'URL image',
           f_packedUnits: 'Unités emballées',
+          f_countInStockUnit: 'Compter en unité de stock (oui/non)',
           f_numberOfUnits: "Nombre d'unités",
           f_packingLength: 'Longueur emballage (cm)',
           f_packingWidth: 'Largeur emballage (cm)',
@@ -762,6 +766,7 @@ export default {
         industrialName:         ['industrial', 'industriel', 'manufacturer', 'fabricant', 'faconnier'],
         image:                  ['image', 'imageurl', 'photo', 'picture', 'img'],
         packedUnits:            ['packedunits', 'unitesemballees'],
+        countInStockUnit:       ['countinstockunit', 'countinstockunityesno', 'compterenunitedestock', 'compterenunitedestockouinon', 'comptageenunite'],
         numberOfUnits:          ['numberofunits', 'nombredunites', 'nbunits'],
         // Le template/export utilise un suffixe "(cm)" — normalize() retire les parenthèses mais
         // pas les lettres qu'elles contenaient, donc "Packing Length (cm)" → "packinglengthcm"
@@ -796,6 +801,7 @@ export default {
         'Purchased In (Packaging)', 'Stored In (Packaging)',
         'Packed Units', 'Number of Units',
         'Packing Length (cm)', 'Packing Width (cm)', 'Packing Height (cm)',
+        'Count in stock unit (yes/no)',
       ];
       const example = [
         'Tomato', 'Food', 'Vegetables', '',
@@ -805,6 +811,7 @@ export default {
         'Box', 'Box',
         '5', '1',
         '', '', '',
+        'no',
       ];
       const csv = [headers.join(','), example.join(',')].join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -1317,6 +1324,8 @@ export default {
             inventoryPackaging:     get('inventoryPackaging') || undefined,
             image:                  get('image') || undefined,
             packedUnits:            numOrUndef(get('packedUnits')),
+            // Colonne mappée : vide = non coché. Colonne absente : champ omis (upsert inchangé).
+            countInStockUnit:       idxOf.countInStockUnit >= 0 ? parseCsvBoolean(get('countInStockUnit')) : undefined,
             numberOfUnits:          numOrUndef(get('numberOfUnits')),
             packingLength:          numOrUndef(get('packingLength')),
             packingWidth:           numOrUndef(get('packingWidth')),

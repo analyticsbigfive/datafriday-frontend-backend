@@ -65,6 +65,7 @@ export function groupMarketPriceRows(rows, { suppliers = [], industrials = [] } 
       purchasePackaging: r?.purchasePackaging || '',
       addedAt: r?.createdAt || r?.updatedAt || '-',
       inventoryPackaging: r?.inventoryPackaging || '',
+      countInStockUnit: r?.countInStockUnit === true,
       packedUnits: r?.packedUnits ?? 0,
       numberOfUnits: r?.numberOfUnits ?? 0,
       packingLength: r?.packingLength ?? 0,

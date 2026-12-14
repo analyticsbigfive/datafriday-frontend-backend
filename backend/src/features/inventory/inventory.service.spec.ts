@@ -1540,6 +1540,68 @@ describe('InventoryService', () => {
       expect(line.countedUnits).toBe(116); // 4 × 24 + 20
       expect(line.deltaUnits).toBe(-4); // compté − attendu
     });
+
+    describe('mode « compter en unite » (MarketPrice.countInStockUnit)', () => {
+      beforeEach(() => {
+        // Ligne cochee pour le meme nom : elle prime sur la fiche menu item (carton de 24).
+        mockPrisma.marketPrice.findMany.mockImplementation(({ where }: any) =>
+          Promise.resolve(
+            where?.itemName
+              ? [{ itemName: 'Coca-Cola CAN 33cl', packedUnits: 30, unitsPerPurchase: null, inventoryPackaging: 'Fut', purchasePackaging: 'Fut', countInStockUnit: true }]
+              : [],
+          ),
+        );
+      });
+
+      it('un niveau encore tenu en futs de 30 est converti en unites, jamais additionne tel quel', async () => {
+        mockPrisma.stockLevel.findMany.mockResolvedValue([
+          { elementId: 'shop-1', itemKey: 'Coca-Cola CAN 33cl', packedUnits: 2, looseUnits: 5, unitsPerPack: 30 },
+        ]);
+
+        const result = await inventoryBaselineService.getPreEventBaseline('space-1', 'event-next', 'tenant-1');
+
+        // 2 x 30 + 5 = 65 unites, contenance 1 (pas de re-decoupage en cartons de 24).
+        expect(result.expected['shop-1']['item-coke']).toEqual({ packed: 65, loose: 0, units: 65, unitsPerPack: 1 });
+      });
+
+      it('un niveau deja rebase en unites reste inchange', async () => {
+        mockPrisma.stockLevel.findMany.mockResolvedValue([
+          { elementId: 'shop-1', itemKey: 'Coca-Cola CAN 33cl', packedUnits: 0, looseUnits: 65.5, unitsPerPack: 1 },
+        ]);
+
+        const result = await inventoryBaselineService.getPreEventBaseline('space-1', 'event-next', 'tenant-1');
+
+        expect(result.expected['shop-1']['item-coke']).toEqual({ packed: 65, loose: 0.5, units: 65.5, unitsPerPack: 1 });
+      });
+
+      it('la reconciliation compte packed + loose en unites (contenance 1 explicite)', async () => {
+        mockPrisma.stockLevel.findMany.mockResolvedValue([
+          { elementId: 'shop-1', itemKey: 'Coca-Cola CAN 33cl', packedUnits: 0, looseUnits: 70, unitsPerPack: 1 },
+        ]);
+        mockPrisma.inventoryCount.findMany.mockResolvedValue([]);
+        mockPrisma.inventorySnapshot.findFirst.mockImplementation(({ where }: any) =>
+          Promise.resolve(
+            where?.eventId === 'event-next' && !where?.kind
+              ? makeSnapshot({
+                  eventId: 'event-next',
+                  inventoryCounts: { 'shop-1': { 'item-coke': { packedUnits: 60, looseUnits: 4, isCounted: true } } },
+                })
+              : null,
+          ),
+        );
+        mockPrisma.stockReconciliation.create.mockImplementation(({ data }: any) =>
+          Promise.resolve({ id: 'reco-1', ...data }),
+        );
+
+        const doc: any = await inventoryReconciliationService.createPreEventReconciliation('space-1', 'event-next', 'tenant-1');
+        const line = doc.lines[0];
+
+        expect(line.unitsPerPack).toBe(1);
+        expect(line.expectedUnits).toBe(70);
+        expect(line.countedUnits).toBe(64);
+        expect(line.deltaUnits).toBe(-6);
+      });
+    });
   });
 
 

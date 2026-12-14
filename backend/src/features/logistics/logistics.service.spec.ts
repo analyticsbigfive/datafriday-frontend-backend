@@ -256,6 +256,7 @@ describe('LogisticsService — readyForSale display logic', () => {
         ingredients: [], components: [], packagings: [], comboChildren: [{ childId: 'mi-coca' }, { childId: 'mi-chips' }],
       };
       mockPrisma.menuItem.findMany.mockResolvedValue([]);
+      mockPrisma.marketPrice.findMany.mockResolvedValue([]);
       const ctx = await recipeExplosionService.loadRecipeContext([combo, coca, chips], 'tenant-1');
       // Enfants déjà en mémoire : aucune requête, et le combo est bien déplié.
       expect(mockPrisma.menuItem.findMany).not.toHaveBeenCalled();

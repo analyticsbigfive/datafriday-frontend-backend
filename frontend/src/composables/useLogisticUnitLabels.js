@@ -6,9 +6,25 @@
 
 import { conditionnementText, packFieldLabel } from '@/utils/packQuantityText'
 
+/**
+ * Mode « compté en unité réelle » : contenance 1 et pas de type de conditionnement (ou article
+ * marqué countInStockUnit). Aucun mot « fût/colis » : les quantités se disent en « N L ».
+ */
+function isUnitMode(item, unitsPerPack) {
+  return Number(unitsPerPack) === 1 && (item?.countInStockUnit === true || !String(item?.packagingType ?? '').trim())
+}
+
+/** Article vu comme sans type de conditionnement quand il est compté en unité. */
+function unitAwareItem(item, unitsPerPack) {
+  return isUnitMode(item, unitsPerPack) ? { ...item, packagingType: null } : item
+}
+
 /** Libellé du champ du nombre de colis : « Nombre de Sacs de 0.5 Kg » (type + contenance),
  *  « Nombre de Sacs » sans contenance, « Nombre de conditionnements de 30 L » sans type. */
 export function packedLabel(item, unitsPerPack, t, locale) {
+  if (isUnitMode(item, unitsPerPack)) {
+    return item?.unit ? `${t('logiNumberOf')} ${item.unit}` : t('logiNumberOf')
+  }
   return packFieldLabel({ packagingType: item?.packagingType, unitsPerPack, unit: item?.unit }, t, locale)
 }
 
@@ -27,7 +43,7 @@ export function compactQtyLabel(packed, loose, item, unitsPerPack, t, locale, fo
   const parts = []
   const unit = item?.unit || ''
   if (packed) {
-    parts.push(conditionnementText({ count: packed, packagingType: item?.packagingType, unitsPerPack, unit }, t, locale))
+    parts.push(conditionnementText({ count: packed, packagingType: unitAwareItem(item, unitsPerPack)?.packagingType, unitsPerPack, unit }, t, locale))
   }
   if (loose) {
     parts.push(`${formatUnits(loose)} ${unit} ${t('logiLooseShort')}`.trim())
@@ -44,7 +60,7 @@ export function deltaQtyLabel(packedDelta, looseDelta, item, unitsPerPack, t, lo
   const unit = item?.unit || ''
   const parts = []
   if (packedDelta) {
-    const text = conditionnementText({ count: packedDelta, packagingType: item?.packagingType, unitsPerPack, unit }, t, locale)
+    const text = conditionnementText({ count: packedDelta, packagingType: unitAwareItem(item, unitsPerPack)?.packagingType, unitsPerPack, unit }, t, locale)
     parts.push(`${sign(packedDelta)}${text}`)
   }
   if (looseDelta) {

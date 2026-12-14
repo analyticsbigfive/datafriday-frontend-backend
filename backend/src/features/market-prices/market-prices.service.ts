@@ -6,6 +6,7 @@ import { SupabaseStorageService } from '../../core/supabase/supabase-storage.ser
 import { MarketPriceQueryService } from './services/market-price-query.service';
 import { MarketPriceRecipeSyncService } from './services/market-price-recipe-sync.service';
 import { MarketPriceCostPropagationService } from './services/market-price-cost-propagation.service';
+import { StockLevelUnitRebaseService } from '../logistics/services/stock-level-unit-rebase.service';
 
 /** Profil minimal nécessaire pour scoper une requête par espace accessible. */
 type SpaceScopedUser = { id: string; isSuperAdmin: boolean; isOwner: boolean; allSpacesAccess: boolean };
@@ -21,6 +22,7 @@ export class MarketPricesService {
     private readonly marketPriceQueryService: MarketPriceQueryService,
     private readonly marketPriceRecipeSyncService: MarketPriceRecipeSyncService,
     private readonly costPropagation: MarketPriceCostPropagationService,
+    private readonly stockLevelUnitRebase: StockLevelUnitRebaseService,
   ) {}
 
   private readonly logger = new Logger(MarketPricesService.name);
@@ -56,6 +58,7 @@ export class MarketPricesService {
           packingLength: dto.packingLength,
           purchasePackaging: dto.purchasePackaging,
           inventoryPackaging: dto.inventoryPackaging,
+          countInStockUnit: dto.countInStockUnit,
         },
         include: { supplierRel: true },
       });
@@ -108,6 +111,7 @@ export class MarketPricesService {
     if (dto.packingLength !== undefined) updateData.packingLength = dto.packingLength;
     if (dto.purchasePackaging !== undefined) updateData.purchasePackaging = dto.purchasePackaging;
     if (dto.inventoryPackaging !== undefined) updateData.inventoryPackaging = dto.inventoryPackaging;
+    if (dto.countInStockUnit !== undefined) updateData.countInStockUnit = dto.countInStockUnit;
     return updateData;
   }
 
@@ -119,12 +123,29 @@ export class MarketPricesService {
   private async updateAndSyncInventoryName(id: string, data: any, include?: any) {
     const args: any = { where: { id }, data };
     if (include) args.include = include;
+    if (data.countInStockUnit !== undefined) return this.updateWithStockRebase(id, args, data.itemName !== undefined);
     if (data.itemName === undefined) return this.prisma.marketPrice.update(args);
     const [price] = await this.prisma.$transaction([
       this.prisma.marketPrice.update(args),
       this.prisma.elementInventory.updateMany({ where: { marketPriceId: id }, data: { name: data.itemName } }),
     ]);
     return price;
+  }
+
+  /**
+   * Mise a jour quand « compter en unite reelle » est fourni : si le flag change reellement,
+   * les StockLevel lies sont rebases dans la meme transaction (total conserve).
+   */
+  private async updateWithStockRebase(id: string, args: any, renamed: boolean) {
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.marketPrice.findUnique({ where: { id }, select: { countInStockUnit: true } });
+      const price = await tx.marketPrice.update(args);
+      if (renamed) await tx.elementInventory.updateMany({ where: { marketPriceId: id }, data: { name: args.data.itemName } });
+      if (before && before.countInStockUnit !== price.countInStockUnit) {
+        await this.stockLevelUnitRebase.rebaseForFlagChange(tx, price);
+      }
+      return price;
+    });
   }
 
   async update(id: string, dto: UpdateMarketPriceDto, tenantId: string, user?: SpaceScopedUser) {
@@ -320,6 +341,7 @@ export class MarketPricesService {
             packingLength: dto.packingLength,
             purchasePackaging: dto.purchasePackaging,
             inventoryPackaging: dto.inventoryPackaging,
+            countInStockUnit: dto.countInStockUnit,
           },
         });
         // eslint-disable-next-line no-await-in-loop -- import CSV ligne par ligne : une ligne déjà créée plus haut dans le fichier doit être vue comme doublon

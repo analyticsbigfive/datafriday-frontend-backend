@@ -76,7 +76,7 @@ export class StockMovementService {
     if (dto.marketPriceId) {
       const mp = await this.prisma.marketPrice.findFirst({
         where: { id: dto.marketPriceId, tenantId, deletedAt: null },
-        select: { packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true, itemName: true },
+        select: { packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true, countInStockUnit: true, itemName: true },
       });
       if (!mp) throw new NotFoundException(`Market price ${dto.marketPriceId} not found`);
       // BUG-049 : le marketPriceId fourni doit correspondre à la denrée (itemKey) du
@@ -307,7 +307,7 @@ export class StockMovementService {
     if (source.marketPriceId) {
       const mp = await this.prisma.marketPrice.findFirst({
         where: { id: source.marketPriceId, tenantId, deletedAt: null },
-        select: { packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true },
+        select: { packedUnits: true, unitsPerPurchase: true, inventoryPackaging: true, purchasePackaging: true, countInStockUnit: true },
       });
       unitsPerPack = marketPricePackSize(mp);
     } else {

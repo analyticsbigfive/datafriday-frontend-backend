@@ -1700,6 +1700,7 @@ import { findPurchaseFor, pickSpaceHomonym, pickStorageMarketPrice } from '@/uti
 import { findBestMatch } from '@/utils/menuItemMatching'
 // Formule de restant compté partagée avec useShoppingList (Règle 3) — source unique.
 import { countedRemaining } from '@/utils/shoppingList'
+import { isUnitModeReference } from '@/utils/restockUnitMode'
 // Netting stock ↔ feuille de course (cascade de matching + pool consommable).
 import { consumeFromPool, preparePool } from '@/utils/stockNetting'
 import { computeRestockScenario } from '@/utils/restockScenario'
@@ -5920,6 +5921,8 @@ export default {
       if (direct != null && Number.isFinite(Number(direct))) return Number(direct)
 
       const reference = findStockReference(row, this.ingredients, this.components, this.menuItems)
+      // Mode unité réelle : contenance effective 1, le comptage est déjà en unités.
+      if (isUnitModeReference(reference) || isUnitModeReference(row)) return countedRemaining(count, 1)
       const packSize = Number(
         packaging?.packagingUnitNumber ||
           reference?.inventoryQuantityPackaged ||
@@ -5944,6 +5947,7 @@ export default {
         this.components,
         this.menuItems,
       )
+      if (isUnitModeReference(reference)) return countedRemaining(count, 1)
       const packSize =
         Number(
           reference?.inventoryQuantityPackaged || reference?.packagingUnitNumber || 1,
