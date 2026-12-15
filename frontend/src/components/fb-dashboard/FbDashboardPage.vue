@@ -18,7 +18,19 @@
         @set-list="setList"
         @refresh="refresh"
       />
-      <FbActiveFilterChips :filters="filters" :label-of="labelOf" @remove="toggle" @reset="reset" />
+      <div class="fbd-bar-row">
+        <v-btn
+          size="small"
+          variant="text"
+          class="fbd-filters-toggle"
+          :prepend-icon="filtersOpen ? 'mdi-chevron-double-left' : 'mdi-filter-variant'"
+          :aria-expanded="filtersOpen"
+          @click="toggleFilters"
+        >
+          {{ filtersOpen ? t('fbdFiltersHide') : t('fbdFiltersShow') }}
+        </v-btn>
+        <FbActiveFilterChips :filters="filters" :label-of="labelOf" @remove="toggle" @reset="reset" />
+      </div>
     </div>
 
     <div v-if="error" class="fbd-error" role="alert">
@@ -26,8 +38,8 @@
       <v-btn size="small" variant="text" @click="refresh">{{ t('fbdRetry') }}</v-btn>
     </div>
 
-    <div class="fbd-cols">
-      <div class="fbd-col fbd-col--left">
+    <div class="fbd-cols" :class="{ 'fbd-cols--no-filters': !filtersOpen }">
+      <div v-show="filtersOpen" class="fbd-col fbd-col--left">
         <FbFiltersPanel
           :filters="filters"
           :facets="data?.facets || {}"
@@ -76,6 +88,7 @@ import { useI18n } from '@/i18n/useI18n'
 import { useFbDashboardFilters } from '@/composables/fb-dashboard/useFbDashboardFilters'
 import { useFbDashboard } from '@/composables/fb-dashboard/useFbDashboard'
 import { useFbFilterLabels } from '@/composables/fb-dashboard/useFbFilterLabels'
+import { useFbFiltersPanel } from '@/composables/fb-dashboard/useFbFiltersPanel'
 import FbKpiStrip from './FbKpiStrip.vue'
 import FbSpacesToolbar from './FbSpacesToolbar.vue'
 import FbFiltersPanel from './FbFiltersPanel.vue'
@@ -90,6 +103,7 @@ const { filters, apiParams, toggle, setList, toggleDonut, toggleSpace, setPeriod
 const { data, loading, error, load, refresh } = useFbDashboard(apiParams)
 const labelOf = useFbFilterLabels(data)
 const kpiKey = ref('totalRevenue')
+const { filtersOpen, toggleFilters } = useFbFiltersPanel()
 
 
 // TODO: comportement du bouton « + » (ajout de widget) à définir avec Bertrand. Ignoré pour l'instant.
@@ -108,6 +122,9 @@ onMounted(load)
   box-sizing: border-box;
 }
 .fbd-bar { display: flex; flex-direction: column; gap: 8px; }
+.fbd-bar-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fbd-bar-row :deep(.fbc) { flex: 1; min-width: 0; }
+.fbd-filters-toggle { flex-shrink: 0; }
 .fbd-error {
   position: fixed;
   bottom: 16px;
@@ -133,6 +150,7 @@ onMounted(load)
   flex: 1;
   min-height: 0;
 }
+.fbd-cols--no-filters { grid-template-columns: minmax(0, 1fr) 320px; }
 .fbd-col { min-height: 0; overflow-y: auto; }
 .fbd-col--center { display: flex; flex-direction: column; gap: 12px; }
 .fbd-col--center > * { flex-shrink: 0; }
