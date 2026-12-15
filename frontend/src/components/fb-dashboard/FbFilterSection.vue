@@ -12,11 +12,12 @@
 <script setup>
 import { ref } from 'vue'
 
-defineProps({
+const props = defineProps({
   title: { type: String, required: true },
   count: { type: Number, default: 0 },
+  defaultOpen: { type: Boolean, default: false },
 })
-const open = ref(false)
+const open = ref(props.defaultOpen)
 </script>
 
 <style scoped>

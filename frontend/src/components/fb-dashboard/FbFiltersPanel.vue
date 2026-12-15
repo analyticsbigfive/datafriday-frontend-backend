@@ -1,7 +1,6 @@
 <template>
   <aside class="fbp fbd-surface">
-    <div class="fbp-block">
-      <div class="fbp-title">{{ t('fbdDates') }}</div>
+    <FbFilterSection :title="t('fbdDates')" default-open class="fbp-first">
       <v-select
         :model-value="filters.preset"
         :items="presetItems"
@@ -12,29 +11,35 @@
         hide-details
         @update:model-value="(v) => emit('set-period', v)"
       />
-    </div>
+    </FbFilterSection>
 
-    <div v-if="pending" class="fbp-skel" aria-hidden="true"><span v-for="n in 9" :key="n" /></div>
-    <template v-else>
-      <FbFacetFilter
-        :label="t('fbdEventCategory')"
-        :facets="facets.eventCategories || []"
-        :model-value="filters.eventCategoryIds"
-        @update:model-value="(v) => emit('set-list', 'eventCategoryIds', v)"
-      />
-      <FbFacetFilter
-        :label="t('fbdEventType')"
-        :facets="facets.eventTypes || []"
-        :model-value="filters.eventTypeIds"
-        @update:model-value="(v) => emit('set-list', 'eventTypeIds', v)"
-      />
-      <FbFacetFilter
-        :label="t('fbdEventSubcategory')"
-        :facets="facets.eventSubcategories || []"
-        :model-value="filters.eventSubcategoryIds"
-        @update:model-value="(v) => emit('set-list', 'eventSubcategoryIds', v)"
-      />
-    </template>
+    <FbFilterSection
+      :title="t('fbdSectionEvent')"
+      :count="eventCount"
+      default-open
+    >
+      <div v-if="pending" class="fbp-skel" aria-hidden="true"><span v-for="n in 9" :key="n" /></div>
+      <template v-else>
+        <FbFacetFilter
+          :label="t('fbdEventCategory')"
+          :facets="facets.eventCategories || []"
+          :model-value="filters.eventCategoryIds"
+          @update:model-value="(v) => emit('set-list', 'eventCategoryIds', v)"
+        />
+        <FbFacetFilter
+          :label="t('fbdEventType')"
+          :facets="facets.eventTypes || []"
+          :model-value="filters.eventTypeIds"
+          @update:model-value="(v) => emit('set-list', 'eventTypeIds', v)"
+        />
+        <FbFacetFilter
+          :label="t('fbdEventSubcategory')"
+          :facets="facets.eventSubcategories || []"
+          :model-value="filters.eventSubcategoryIds"
+          @update:model-value="(v) => emit('set-list', 'eventSubcategoryIds', v)"
+        />
+      </template>
+    </FbFilterSection>
 
     <FbFilterSection
       v-for="sec in sections"
@@ -78,6 +83,13 @@ const presetItems = computed(() =>
 // Les listes Type, Catégorie, Marque... viennent des distributions (clé, libellé).
 const asFacets = (list) => (list || []).map((d) => ({ id: d.key, label: d.label }))
 
+const eventCount = computed(
+  () =>
+    (props.filters.eventCategoryIds?.length || 0)
+    + (props.filters.eventTypeIds?.length || 0)
+    + (props.filters.eventSubcategoryIds?.length || 0),
+)
+
 const sections = computed(() => {
   const f = props.filters
   const d = props.distributions
@@ -105,16 +117,9 @@ const sections = computed(() => {
 
 <style scoped>
 .fbp { padding: 12px 16px 16px; }
+/* 1re section : pas de filet ni de marge au-dessus. */
+.fbp :deep(.fbp-first) { border-top: 0; margin-top: 0; }
 .fbp-skel { display: flex; flex-direction: column; gap: 14px; margin: 16px 0; }
 .fbp-skel span { display: block; height: 14px; border-radius: 6px; background: var(--fbd-hover); }
 .fbp-skel span:nth-child(3n + 1) { width: 55%; }
-.fbp-block { margin-bottom: 12px; }
-.fbp-title {
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-bold);
-  color: var(--fbd-muted);
-  text-transform: uppercase;
-  letter-spacing: .6px;
-  margin-bottom: 6px;
-}
 </style>
