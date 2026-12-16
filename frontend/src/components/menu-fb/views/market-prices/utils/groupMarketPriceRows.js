@@ -51,6 +51,7 @@ export function groupMarketPriceRows(rows, { suppliers = [], industrials = [] } 
       supplierId,
       supplierName,
       supplierItemName: r?.supplierItem || '',
+      supplierItemCode: r?.supplierItemCode || '',
       storageType: r?.storageType || '',
       unit: r?.unit || '',
       unitsPerPurchase: r?.unitsPerPurchase ?? null,
@@ -149,6 +150,7 @@ export const MARKET_PRICE_TABLE_HEADERS = [
 export const MARKET_PRICE_SUPPLIER_HEADERS = [
   { title: "Supplier", key: "supplierName" },
   { title: "Supplier Item", key: "supplierItemName" },
+  { title: "Supplier Code", key: "supplierItemCode" },
   { title: "Storage", key: "storageType" },
   { title: "Unit", key: "unit" },
   { title: "Units/Purchase", key: "unitsPerPurchase" },

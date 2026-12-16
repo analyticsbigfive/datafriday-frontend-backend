@@ -72,6 +72,11 @@ export class CreateMarketPriceDto {
   @IsOptional()
   supplierItem?: string;
 
+  @ApiProperty({ required: false, description: 'Code article fournisseur (référence du fournisseur)' })
+  @IsString()
+  @IsOptional()
+  supplierItemCode?: string;
+
   @ApiProperty({ required: false, description: 'Type de stockage (référentiel StorageType : Dry/Cold/Frozen)' })
   @IsString()
   @IsOptional()

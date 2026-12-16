@@ -15,6 +15,12 @@
           </div>
         </div>
         <div class="slv-header__right">
+          <SuppliersCsvActions
+            :suppliers="storeSuppliers"
+            :spaces="sites"
+            :is-dark="isDark"
+            @imported="loadSuppliers({ forceRefresh: true })"
+          />
           <div class="slv-view-toggle">
             <button
               class="slv-view-btn"
@@ -252,6 +258,7 @@
 <script>
 import { AlertCircle, LayoutGrid, List, Mail, MapPin, PackageX, Pencil, Phone, Plus, Search, Trash2, Truck, Upload, User, X } from "lucide-vue-next";
 import SupplierFormDrawer from '../drawers/SupplierFormDrawer.vue';
+import SuppliersCsvActions from '../components/SuppliersCsvActions.vue';
 import SupplierDeleteDialog from '../dialogs/SupplierDeleteDialog.vue';
 import BulkDeleteDialog from '@/components/common/BulkDeleteDialog.vue';
 import { useI18n } from '@/i18n/useI18n';
@@ -271,7 +278,7 @@ const AVATAR_GRADIENTS = [
 
 export default {
   name: "SuppliersListView",
-  components: { AlertCircle, LayoutGrid, List, Mail, MapPin, PackageX, Pencil, Phone, Plus, Search, Trash2, Truck, Upload, User, X, SupplierFormDrawer, SupplierDeleteDialog, BulkDeleteDialog },
+  components: { AlertCircle, LayoutGrid, List, Mail, MapPin, PackageX, Pencil, Phone, Plus, Search, Trash2, Truck, Upload, User, X, SupplierFormDrawer, SupplierDeleteDialog, BulkDeleteDialog, SuppliersCsvActions },
   setup() {
     const { t, locale } = useI18n();
     return { t, locale };
@@ -325,8 +332,11 @@ export default {
     sites() {
       return this.$store.getters['spaces/spaces'] || [];
     },
+    storeSuppliers() {
+      return this.$store.getters['suppliers/suppliers'] || [];
+    },
     suppliers() {
-      return (this.$store.getters['suppliers/suppliers'] || []).map((s) => ({
+      return this.storeSuppliers.map((s) => ({
         ...s,
         image: getSupplierPicture(s),
         phone: getSupplierPhone(s),

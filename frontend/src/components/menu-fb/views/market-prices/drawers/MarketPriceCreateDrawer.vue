@@ -321,6 +321,11 @@
               <input id="mpcd-supplierItem" v-model="form.supplierItem" type="text" class="form-control mpcd-input" />
             </div>
 
+            <div class="mpcd-field-row mb-3">
+              <label class="mpcd-field-label" for="mpcd-supplierItemCode">{{ t('supplierItemCode') }} <span class="mpcd-required">*</span></label>
+              <input id="mpcd-supplierItemCode" v-model="form.supplierItemCode" type="text" class="form-control mpcd-input" />
+            </div>
+
             <!-- Storage Type (défini au niveau du prix fournisseur) -->
             <div class="mpcd-field-row mb-3">
               <label class="mpcd-field-label" for="mpcd-storageType">{{ t('storageType') }}</label>
@@ -541,6 +546,7 @@ export default {
           supplier: 'Supplier',
           selectSupplier: 'Select supplier',
           supplierItem: 'Supplier Item',
+          supplierItemCode: 'Supplier item code',
           supplierItemPlaceholder: "Supplier's item name or code",
           storageType: 'Storage Type',
           industrial: 'Industrial',
@@ -612,6 +618,7 @@ export default {
           supplier: 'Fournisseur',
           selectSupplier: 'Sélectionner un fournisseur',
           supplierItem: 'Article fournisseur',
+          supplierItemCode: 'Code article fournisseur',
           supplierItemPlaceholder: "Nom ou code de l'article du fournisseur",
           storageType: 'Type de stockage',
           industrial: 'Industriel',
@@ -809,6 +816,7 @@ export default {
         supplier: '',
         supplierId: '',
         supplierItem: '',
+        supplierItemCode: '',
         industrialId: '',
         recipeUnit: '',
         purchaseUnitConversion: 1,
@@ -1079,6 +1087,7 @@ export default {
         if (!this.form.goodType) requiredErrors.push('Good Type is required');
         if (!this.form.supplierId) requiredErrors.push('Supplier is required');
         if (!String(this.form.supplierItem || '').trim()) requiredErrors.push('Supplier Item is required');
+        if (!String(this.form.supplierItemCode || '').trim()) requiredErrors.push('Supplier item code is required');
         if (!String(this.form.unit || '').trim()) requiredErrors.push('Unit is required');
         if (!(Number(this.form.unitsPerPurchase) > 0)) requiredErrors.push('Units Per Purchase is required');
         if (!(Number(this.form.price) >= 0)) requiredErrors.push('Price is required');
@@ -1099,6 +1108,7 @@ export default {
           image: this.form.image,
           supplierId: this.form.supplierId,
           supplierItem: this.form.supplierItem,
+          supplierItemCode: String(this.form.supplierItemCode || '').trim(),
           industrialId: this.form.industrialId || null,
           recipeUnit: this.form.recipeUnit,
           // BUG (2026-08-13, retour Ulrich) : absent de ce payload, une nouvelle ligne

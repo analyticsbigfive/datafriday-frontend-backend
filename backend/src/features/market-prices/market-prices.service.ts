@@ -46,6 +46,7 @@ export class MarketPricesService {
           supplier: dto.supplier,
           supplierId: dto.supplierId,
           supplierItem: dto.supplierItem,
+          supplierItemCode: dto.supplierItemCode?.trim() || null,
           storageType: dto.storageType,
           recipeUnit: dto.recipeUnit,
           purchaseUnitConversion: dto.purchaseUnitConversion,
@@ -99,6 +100,7 @@ export class MarketPricesService {
     if (dto.supplier !== undefined) updateData.supplier = dto.supplier;
     if (dto.supplierId !== undefined) updateData.supplierId = dto.supplierId;
     if (dto.supplierItem !== undefined) updateData.supplierItem = dto.supplierItem;
+    if (dto.supplierItemCode !== undefined) updateData.supplierItemCode = dto.supplierItemCode.trim() || null;
     if (dto.storageType !== undefined) updateData.storageType = dto.storageType;
     if (dto.recipeUnit !== undefined) updateData.recipeUnit = dto.recipeUnit;
     if (dto.purchaseUnitConversion !== undefined) updateData.purchaseUnitConversion = dto.purchaseUnitConversion;
@@ -329,6 +331,7 @@ export class MarketPricesService {
             supplier: dto.supplier,
             supplierId: dto.supplierId,
             supplierItem: dto.supplierItem,
+            supplierItemCode: dto.supplierItemCode?.trim() || null,
             storageType: dto.storageType,
             recipeUnit: dto.recipeUnit,
             purchaseUnitConversion: dto.purchaseUnitConversion,

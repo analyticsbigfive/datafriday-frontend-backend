@@ -28,6 +28,12 @@
               <input id="mpesd-supplierItem" v-model="form.supplierItem" type="text" class="form-control mpesd-input" />
             </div>
 
+            <!-- Code article fournisseur -->
+            <div class="mpesd-field-row" style="margin-bottom: 14px;">
+              <label for="mpesd-supplierItemCode" class="mpesd-field-label">{{ t('supplierItemCode') }} <span class="mpesd-required">*</span></label>
+              <input id="mpesd-supplierItemCode" v-model="form.supplierItemCode" type="text" class="form-control mpesd-input" />
+            </div>
+
             <!-- Storage Type (défini au niveau du prix fournisseur) -->
             <div class="mpesd-field-row" style="margin-bottom: 14px;">
               <label for="mpesd-storageType" class="mpesd-field-label">{{ t('storageType') }}</label>
@@ -416,6 +422,7 @@ export default {
       form: {
         itemName: '',
         supplierItem: '',
+        supplierItemCode: '',
         supplierId: '',
         goodType: '',
         category: '',
@@ -440,6 +447,7 @@ export default {
           editSupplierItem: 'Edit Supplier Item',
           editSupplierSubtitle: 'Update supplier, pricing and packaging',
           supplierItemName: 'Supplier Item Name',
+          supplierItemCode: 'Supplier item code',
           storageType: 'Storage Type',
           itemName: 'Item Name',
           supplier: 'Supplier',
@@ -495,6 +503,7 @@ export default {
           editSupplierItem: "Modifier l'article fournisseur",
           editSupplierSubtitle: 'Mettre à jour fournisseur, prix et emballage',
           supplierItemName: "Nom de l'article fournisseur",
+          supplierItemCode: 'Code article fournisseur',
           storageType: 'Type de stockage',
           itemName: "Nom de l'article",
           supplier: 'Fournisseur',
@@ -621,6 +630,7 @@ export default {
         this.form = {
           itemName: String(this.item?.name || this.item?.itemName || '').trim(),
           supplierItem: this.row?.supplierItemName || this.row?.supplierItem || '',
+          supplierItemCode: this.row?.supplierItemCode || '',
           supplierId: this.row?.supplierId || '',
           goodType: this.item?.goodType || this.item?.type || '',
           category: this.row?.category || this.item?.category || '',
@@ -812,6 +822,10 @@ export default {
           this.error = 'Item Name is required';
           return;
         }
+        if (!String(this.form.supplierItemCode || '').trim()) {
+          this.error = 'Supplier item code is required';
+          return;
+        }
         const supplierId = String(this.form.supplierId || '').trim();
         if (!supplierId) {
           this.error = 'Supplier is required';
@@ -824,6 +838,7 @@ export default {
           itemName,
           supplierId,
           supplierItem: String(this.form.supplierItem || '').trim(),
+          supplierItemCode: String(this.form.supplierItemCode || '').trim(),
           goodType: this.form.goodType || '',
           marketPriceTypeId: this.selectedTypeId,
           category: this.form.category || '',
