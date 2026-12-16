@@ -299,6 +299,7 @@ const PACKED_SUBFIELD_ORDER = [
   'packingLength',        // Packing Information > Length
   'packingWidth',          // Packing Information > Width
   'packingHeight',          // Packing Information > Height
+  'supplierItemCode',      // Code article fournisseur (17e, ajouté en fin : les anciens fichiers à 16 champs restent valides)
 ];
 
 function parsePackedSubRecord(segment) {
@@ -397,6 +398,7 @@ export default {
         { key: 'category',               required: false },
         { key: 'supplierName',           required: false },
         { key: 'supplierItemName',       required: false },
+        { key: 'supplierItemCode',       required: false },
         { key: 'unitsPerPurchase',       required: false },
         { key: 'purchasePackaging',      required: false },
         { key: 'inventoryPackaging',     required: false },
@@ -467,6 +469,7 @@ export default {
           f_category: 'Category',
           f_supplierName: 'Supplier Name',
           f_supplierItemName: 'Supplier Item Name',
+          f_supplierItemCode: 'Supplier Item Code',
           f_unitsPerPurchase: 'Units per Purchase',
           f_purchasePackaging: 'Purchased In (Packaging)',
           f_inventoryPackaging: 'Stored In (Packaging)',
@@ -535,6 +538,7 @@ export default {
           f_category: 'Catégorie',
           f_supplierName: 'Nom du fournisseur',
           f_supplierItemName: 'Article fournisseur',
+          f_supplierItemCode: 'Code article fournisseur',
           f_unitsPerPurchase: 'Unités par achat',
           f_purchasePackaging: 'Acheté en (emballage)',
           f_inventoryPackaging: 'Stocké en (emballage)',
@@ -744,6 +748,8 @@ export default {
         supplierName:           ['suppliername', 'supplier', 'fournisseur', 'nomfournisseur'],
         supplierItemName:       ['supplieritemname', 'supplieritem', 'articlefournisseur',
                                  'artictefournisseur', 'supplier_item', 'supplieritemeur'],
+        supplierItemCode:       ['supplieritemcode', 'supplieritemcodeeur', 'codearticlefournisseur',
+                                 'codearticle', 'suppliercode', 'supplier_item_code'],
         unit:                   ['unit', 'unite', 'unité', 'unitéachat', 'purchaseunit', 'purchaseuniteur'],
         unitsPerPurchase:       ['unitsperpurchase', 'unitesparachat', 'unitésparachat', 'units_per_purchase'],
         // "Price Per Unit (EUR)" → normalize → "priceperuniteur". `pricePerUnit` n'est PAS un
@@ -795,7 +801,7 @@ export default {
       // l'app, jamais un champ d'entrée — cf. autoMap()/doImport().
       const headers = [
         'Item Name', 'Good Type', 'Category', 'Image URL',
-        'Supplier Name', 'Supplier Item', 'Industrial',
+        'Supplier Name', 'Supplier Item', 'Supplier Item Code', 'Industrial',
         'Recipe Unit', 'Purchase Unit', 'Purchase Unit Conversion', 'Units Per Purchase',
         'Price (Package Total) (EUR)',
         'Purchased In (Packaging)', 'Stored In (Packaging)',
@@ -805,7 +811,7 @@ export default {
       ];
       const example = [
         'Tomato', 'Food', 'Vegetables', '',
-        'FreshCo', 'Tomato 5kg', '',
+        'FreshCo', 'Tomato 5kg', 'TOM-5KG', '',
         'kg', 'box', '1', '5',
         '12.50',
         'Box', 'Box',
@@ -832,8 +838,8 @@ export default {
       ];
       const example = [
         'ItemID1', 'Aiguillette de Poulet', 'Food', 'Meat', 'Kg', 'Pc', '0.250',
-        'MarketPriceID1>Aguillette de poulet 250g>SupplierID1>Metro>Food>Box>5>Pc>12.80>Box>4>2>1>35>25>10'
-        + '|MarketPriceID2>Super Aguillette de poulet 250g>SupplierID2>Lazard>Food>Box>4>Pc>15.80>Box>4>2>1>25>25>10',
+        'MarketPriceID1>Aguillette de poulet 250g>SupplierID1>Metro>Food>Box>5>Pc>12.80>Box>4>2>1>35>25>10>REF-001'
+        + '|MarketPriceID2>Super Aguillette de poulet 250g>SupplierID2>Lazard>Food>Box>4>Pc>15.80>Box>4>2>1>25>25>10>REF-002',
       ];
       const csv = [headers.join(','), example.join(',')].join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -1221,6 +1227,7 @@ export default {
               supplier:                supplierNameRaw,
               supplierId:              supplierMatch?.id || undefined,
               supplierItem:            sub.supplierItem || undefined,
+              supplierItemCode:        sub.supplierItemCode || undefined,
               unitsPerPurchase,
               pricePerUnit,
               purchasePackaging:       sub.purchasePackaging || undefined,
@@ -1317,6 +1324,7 @@ export default {
             supplier:               supplierNameRaw,
             supplierId:             supplierMatch?.id || undefined,
             supplierItem:           get('supplierItemName') || undefined,
+            supplierItemCode:       get('supplierItemCode') || undefined,
             industrialId:           industrialMatch?.id || undefined,
             unitsPerPurchase,
             pricePerUnit,

@@ -1226,6 +1226,7 @@ model MarketPrice {
   itemName               String
   category               String?
   supplierItem           String?
+  supplierItemCode       String? // Code article fournisseur (référence du fournisseur), obligatoire dans les formulaires, nullable pour l'existant
   recipeUnit             String?
   purchaseUnitConversion Float?
   supplier               String? // Nom du fournisseur
