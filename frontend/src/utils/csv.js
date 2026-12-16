@@ -5,8 +5,9 @@
  *
  * @param {Array<Array<string>>} rows  En-tête inclus en première ligne
  * @param {string} filename            Nom du fichier sans extension
+ * @param {{bom?: boolean}} [options]  bom : préfixe UTF-8 pour qu'Excel lise les accents
  */
-export function downloadCSV(rows, filename) {
+export function downloadCSV(rows, filename, { bom = false } = {}) {
   const content = rows
     .map((row) =>
       row
@@ -20,7 +21,7 @@ export function downloadCSV(rows, filename) {
     )
     .join('\n')
 
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' })
+  const blob = new Blob([bom ? '\uFEFF' + content : content], { type: 'text/csv;charset=utf-8;' })
   const url  = URL.createObjectURL(blob)
   const link = document.createElement('a')
 
@@ -41,9 +42,10 @@ export function downloadCSV(rows, filename) {
  * gère l'échappement `""` à l'intérieur d'un champ entre guillemets.
  *
  * @param {string} text
+ * @param {string} [delimiter=',']  Séparateur de colonnes (« ; » pour un Excel français)
  * @returns {Array<Array<string>>}
  */
-export function parseCSV(text) {
+export function parseCSV(text, delimiter = ',') {
   const rows = []
   let row = []
   let cur = ''
@@ -61,7 +63,7 @@ export function parseCSV(text) {
       }
     } else if (ch === '"') {
       inQuote = true
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       row.push(cur.trim()); cur = ''
     } else if (ch === '\r') {
       // ignoré — géré via \n (CRLF) ou fin de fichier

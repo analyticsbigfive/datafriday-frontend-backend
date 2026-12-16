@@ -649,7 +649,7 @@ export default {
             : s;
         };
 
-        // Ordre des 16 sous-champs — doit rester identique à PACKED_SUBFIELD_ORDER dans
+        // Ordre des 17 sous-champs — doit rester identique à PACKED_SUBFIELD_ORDER dans
         // MarketPriceCsvImportDrawer.vue. La position "Inventory > Number of units" (11e) reflète
         // volontairement la même valeur que "Packing > Packed Units" (12e) : en base actuelle
         // c'est le même champ `packedUnits` (cf. MarketPriceEditSupplierDrawer.vue), pas deux
@@ -671,6 +671,7 @@ export default {
           sr?.packingLength ?? '',
           sr?.packingWidth ?? '',
           sr?.packingHeight ?? '',
+          sr?.supplierItemCode || '',
         ].map((v) => String(v)).join('>');
 
         for (const item of this.items || []) {
