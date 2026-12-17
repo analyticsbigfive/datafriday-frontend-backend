@@ -75,6 +75,31 @@ describe('generateEventStaffing (API)', () => {
   })
 })
 
+describe('generateEventStaffing (API) : courbe tx/min par PDV', () => {
+  beforeEach(() => {
+    api.post.mockReset()
+    api.post.mockResolvedValue({ data: { ok: true } })
+  })
+
+  it('envoie la courbe avec le CA quand les deux sont exploitables', async () => {
+    const curve = { a: { '2026-12-19T19:00': 2.5 } }
+    await generateEventStaffing('ev1', { predictedRevenueByElement: { a: 1200 }, predictedTxPerMinByElement: curve })
+    expect(api.post).toHaveBeenCalledWith('/events/ev1/staffing/generate', {
+      predictedRevenueByElement: { a: 1200 },
+      predictedTxPerMinByElement: curve,
+    })
+  })
+
+  it('envoie la courbe seule, et ignore une courbe vide', async () => {
+    await generateEventStaffing('ev1', { predictedTxPerMinByElement: { a: { '19:00': 1 } } })
+    await generateEventStaffing('ev1', { predictedRevenueByElement: { a: 5 }, predictedTxPerMinByElement: { a: {} } })
+    expect(api.post).toHaveBeenNthCalledWith(1, '/events/ev1/staffing/generate', {
+      predictedTxPerMinByElement: { a: { '19:00': 1 } },
+    })
+    expect(api.post).toHaveBeenNthCalledWith(2, '/events/ev1/staffing/generate', { predictedRevenueByElement: { a: 5 } })
+  })
+})
+
 describe('store staffing/generate', () => {
   const run = async (arg) => {
     const commit = jest.fn()
