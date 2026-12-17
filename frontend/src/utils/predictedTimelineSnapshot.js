@@ -19,7 +19,7 @@ const round2 = (x) => Math.round(x * 100) / 100
  * Clé de pourcentage d'ajustement d'une ligne : même convention que le slider
  * (`${elementId}-${menuItemId}`), avec repli sur le nom d'article en minuscules.
  */
-function adjustmentFactor(row, adjustments) {
+export function adjustmentFactor(row, adjustments) {
   if (!adjustments) return 1
   const shopId = row.shopId || row.shop
   const itemId = row.menuItemId || row.mappedMenuItemId

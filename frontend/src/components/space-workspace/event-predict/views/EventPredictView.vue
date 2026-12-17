@@ -967,6 +967,7 @@
                 v-if="predictSectionTab === 'staff' && selectedEvent"
                 :event-id="selectedEvent.id"
                 :predicted-revenue-by-element="staffPredictedRevenueByElement"
+                :predicted-tx-per-min-by-element="staffPredictedTxPerMinByElement"
               />
             </TabsContent>
           </Tabs>
@@ -1439,6 +1440,7 @@ import { resolveInventoryRouteName } from "@/utils/inventoryRouteTarget";
 import { setLastPredictedEvent, setPredictedRecords } from "@/data/localDb";
 import { eventDoorsOpenAt } from "@/utils/eventLifecycle";
 import { aggregatePredictedRevenueByElement } from "@/utils/staffingPredictedRevenue";
+import { buildPredictedTxCurveByElement } from "@/utils/staffingPredictedTxCurve";
 
 // PERF : les Edge Functions de mappings (shop-element / menu-item) sont lentes
 // (5-10 s) et leurs données changent rarement → cache localStorage par space,
@@ -1864,6 +1866,11 @@ export default {
     // dépendre d'une version par défaut enregistrée. Lu seulement quand l'onglet Staff est monté.
     staffPredictedRevenueByElement() {
       return aggregatePredictedRevenueByElement(this.buildPredictedRecords());
+    },
+    // Courbe tx/min prédite par PDV (tranches de 30 min, mêmes ajustements que l'écran) : le
+    // serveur en tire les horaires optimaux des caissiers, runners et Manager de PDV.
+    staffPredictedTxPerMinByElement() {
+      return buildPredictedTxCurveByElement(this.activeTimelineData, this.quantityAdjustments);
     },
     // Taxonomie catalogue (store analyse) → résolution typeId/categoryId → nom
     // pour la classification Food/Beverage/Combo dans EventPredictMenusSection.

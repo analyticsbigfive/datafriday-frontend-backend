@@ -785,6 +785,7 @@ model EventStaffLine {
   enabled      Boolean  @default(true) // checkbox de désactivation (exclut du coût ajusté)
   source       String // 'ALGO' | 'MANUAL'
   userModified Boolean  @default(false) // ligne retouchée par l'utilisateur → jamais écrasée par une régénération
+  scheduleOptimized Boolean @default(false) // horaires issus de l'optimisation par la courbe tx/min : ne suit plus la fenêtre pleine
   supplierType String? // 'CDI' | 'CDD' | 'AGENCY' | …
   supplierId   String? // si AGENCY
   personId     String? // si CDI/CDD

@@ -849,3 +849,41 @@ d'extension).
 `(elementId, configId, menuItemId)` — aucun changement requis côté UI RH, moteur de calcul, ou
 mécanisme de condition.
 
+
+### 11.17 Horaires optimaux par la courbe tx/min prédite (2026-12-17, demande Bertrand)
+
+**Problème.** Tous les rôles d'un PDV avaient les mêmes heures (portes − 2 h → fin + 1 h) : la fenêtre
+unique était appliquée à chaque ligne à la génération, et `getStaffing` y recalait toute ligne ALGO non
+modifiée à chaque lecture. L'optimisation par demi-heure n'existait pas.
+
+**Règle (réponses Bertrand du 2026-12-17).**
+- Manager de PDV (PDV avec `hasResponsablePdv`) : toute la fenêtre. Barman, chef de partie, commis et
+  lignes Sinking/Rôle↔MenuItem : fenêtre pleine aussi.
+- Caissiers et runners : tranches de 30 min, valeur d'une tranche = MAX des tx/min de ses minutes.
+  Un staff de plus est requis tant que `tx/min ÷ staffs présents > 0,5` (à 3 tx/min avec 2 staffs, un 3e
+  entre). Staffs requis par tranche = `ceil(tx/min ÷ 0,5)`, plafonné à l'équipe calculée par CA/TPE.
+- Ordre d'entrée : [Manager], caissier, runner, caissier, runner, etc. Entrée à la demi-heure inférieure.
+- Pas de renvoi puis rappel : un staff sort quand plus aucune tranche à venir ne le réclame, jamais avant
+  son minimum d'heures (`HrSupplier.minHoursPerDay`, 6 h par défaut, aussi pour une personne CDI/CDD).
+  Ordre de sortie : runners, puis caissiers, Manager en dernier. Sortie à la demi-heure supérieure.
+- Interprétation retenue : `tx/min ÷ staffs présents` (la fraction écrite dans l'énoncé, inversée, ferait
+  entrer tout le monde dès l'ouverture). À reconfirmer avec Bertrand.
+- Décisions d'implémentation non écrites par Bertrand : un staff dont l'entrée tardive laisserait moins que
+  son minimum d'heures voit son début avancé (jamais avant le début de fenêtre) ; un poste calculé par CA que
+  la courbe ne réclame jamais n'est pas créé (avertissement `STAFF_NON_REQUIS_PAR_LA_COURBE`).
+
+**Données.** Le frontend (Event Predict) envoie dans le corps de `POST /events/:id/staffing/generate` la
+clé `predictedTxPerMinByElement` : `{ [shopId]: { [début de tranche]: max tx/min } }`, construite par
+`utils/staffingPredictedTxCurve.js` depuis `activeTimelineData` (mêmes ajustements % que l'écran). Tx d'une
+ligne = `transactionCount`, sinon la quantité (repli habituel d'Event Predict). La courbe sauvegardée
+`predictedTimeline` est celle de l'event entier, donc inutilisable par PDV.
+Sans courbe, ou courbe sans activité pour un PDV : fenêtre pleine, comme avant.
+
+**Code.** Fonction pure `backend/src/features/staffing/staffing-schedule-optimizer.ts`, conversion de la
+courbe `staffing-tx-curve.util.ts`, branchement dans `StaffingGenerationService`. Colonne
+`EventStaffLine.scheduleOptimized` (migration `20261217120000`) : une ligne ALGO optimisée ne suit plus la
+fenêtre pleine dans `getStaffing` (elle est seulement contenue dans la fenêtre) ; régénérer la recalcule.
+
+**Limites connues.** Les lignes retouchées à la main (`userModified`) comptent dans l'effectif mais gardent
+leurs heures. Si les heures de l'event changent après optimisation, il faut régénérer. Le coût prédit se
+calcule sur les heures réelles de chaque ligne.

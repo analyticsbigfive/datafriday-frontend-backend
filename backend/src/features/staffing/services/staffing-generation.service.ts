@@ -4,6 +4,12 @@ import { StaffingCalculatorService, StaffingWarning, AlgoKey, DEFAULT_TX_PAR_SEC
 import { detectFnbTags } from '../fnb-tags.util';
 import { StaffingContextService, roleSpaceRank } from './staffing-context.service';
 import { StaffingService } from '../staffing.service';
+import {
+  DEFAULT_MIN_HOURS,
+  MemberSchedule,
+  optimizeStaffSchedule,
+} from '../staffing-schedule-optimizer';
+import { resolveTxCurves } from '../staffing-tx-curve.util';
 
 /** Profil minimal nécessaire pour scoper une requête par espace accessible. */
 type SpaceScopedUser = { id: string; isSuperAdmin: boolean; isOwner: boolean; allSpacesAccess: boolean };
@@ -55,6 +61,7 @@ export class StaffingGenerationService {
     tenantId: string,
     user?: SpaceScopedUser,
     predictedRevenueOverride?: Record<string, unknown> | null,
+    predictedTxCurveRaw?: unknown,
   ) {
     const ctx = await this.staffingContextService.getEventContext(eventId, tenantId, user);
     const settings = await this.staffingContextService.resolveSettings(ctx.spaceId, tenantId);
@@ -86,6 +93,15 @@ export class StaffingGenerationService {
         menuItemSalesInputs: { where: { configId: ctx.configId } },
       },
     });
+
+    // Courbe tx/min prédite par PDV (tranches de 30 min) : horaires optimaux des caissiers,
+    // runners et Manager. Absente ou sans activité pour un PDV : fenêtre pleine, comme avant.
+    const txCurves = resolveTxCurves(predictedTxCurveRaw, {
+      startDay: (ctx.event.eventStartDate ?? ctx.event.eventDate) as Date,
+      windowStartMs: ctx.lineStart.getTime(),
+      timeZone: ctx.timezone,
+    });
+    let trimmedByCurve = 0;
 
     const existing = await this.prisma.eventStaffLine.findMany({ where: { eventId } });
     const suggestedHours = (ctx.lineEnd.getTime() - ctx.lineStart.getTime()) / 3_600_000;
@@ -169,6 +185,25 @@ export class StaffingGenerationService {
       const adoptions: any[] = [];
       let predictedCost = 0;
 
+      const curve = result.open ? txCurves.get(el.id) : undefined;
+      const algoSchedule = curve
+        ? optimizeStaffSchedule({
+            windowStartMs: ctx.lineStart.getTime(),
+            windowEndMs: ctx.lineEnd.getTime(),
+            curve,
+            hasManager: result.rpdv > 0,
+            cashierMinHours: this.minHoursList(hr.rolesByAlgo.get('CAISSIER'), result.caissiers, hr, ctx.spaceId),
+            runnerMinHours: this.minHoursList(hr.rolesByAlgo.get('RUNNER'), result.runners, hr, ctx.spaceId),
+          })
+        : null;
+      const scheduleOf = (key: AlgoKey, i: number): MemberSchedule | null | undefined => {
+        if (!algoSchedule) return null; // pas d'optimisation : fenêtre pleine
+        if (key === 'RESPONSABLE_PDV') return algoSchedule.manager ?? undefined;
+        if (key === 'CAISSIER') return algoSchedule.cashiers[i];
+        if (key === 'RUNNER') return algoSchedule.runners[i];
+        return null;
+      };
+
       for (const { key, field } of ALGO_COUNT_FIELDS) {
         const count = (result as any)[field] as number;
         if (count <= 0) continue;
@@ -176,8 +211,16 @@ export class StaffingGenerationService {
         const defaultRate = role
           ? (this.calculator.hourlyRateFrom(role.rateType, role.rate) ?? 0)
           : 0;
-        // Coût prédit figé : taux DÉFAUT du rôle × durée suggérée, pour l'effectif complet (§5).
-        predictedCost += count * defaultRate * suggestedHours;
+        // Coût prédit figé : taux DÉFAUT du rôle × heures de chaque staff (fenêtre pleine, ou
+        // horaires optimisés par la courbe tx/min), pour l'effectif complet (§5).
+        for (let i = 0; i < count; i++) {
+          const sched = scheduleOf(key, i);
+          if (sched === undefined) {
+            trimmedByCurve += 1; // staff que la courbe ne réclame jamais : pas de ligne, pas de coût
+            continue;
+          }
+          predictedCost += defaultRate * (sched ? (sched.endMs - sched.startMs) / 3_600_000 : suggestedHours);
+        }
         if (!role && !warnedRoles.has(key)) {
           warnedRoles.add(key);
           globalWarnings.push({
@@ -205,6 +248,8 @@ export class StaffingGenerationService {
         }
         const keptCount = kept.filter((l) => l.source === 'ALGO' && l.algoKey === key).length;
         for (let i = keptCount; i < count; i++) {
+          const sched = scheduleOf(key, i);
+          if (sched === undefined) continue;
           const assignment = this.staffingContextService.pickAssignment(role, i, hr, ctx.spaceId);
           creations.push({
             tenantId,
@@ -220,8 +265,9 @@ export class StaffingGenerationService {
             personId: assignment.personId,
             personLabel: assignment.personLabel,
             hourlyRate: assignment.rateOverride ?? defaultRate,
-            startTime: ctx.lineStart,
-            endTime: ctx.lineEnd,
+            scheduleOptimized: !!sched,
+            startTime: sched ? new Date(sched.startMs) : ctx.lineStart,
+            endTime: sched ? new Date(sched.endMs) : ctx.lineEnd,
           });
         }
       }
@@ -332,6 +378,15 @@ export class StaffingGenerationService {
       ]);
     }
 
+    if (trimmedByCurve > 0) {
+      globalWarnings.push({
+        code: 'STAFF_NON_REQUIS_PAR_LA_COURBE',
+        message:
+          `${trimmedByCurve} poste(s) calculé(s) à partir du CA ne sont pas ajoutés : la courbe de ` +
+          'transactions par minute prévue ne les réclame jamais.',
+      });
+    }
+
     if (elements.length > 0 && totalCreated === 0 && totalKept === 0) {
       if (maxCaPredictif > 0 && maxCaPredictif < settings.goalTpe) {
         // BUG-391-02 : du CA existe, mais aucun PDV n'atteint le palier n = floor(CA / goalTpe) ≥ 1.
@@ -352,5 +407,24 @@ export class StaffingGenerationService {
     }
 
     return this.staffingService.getStaffing(eventId, tenantId, globalWarnings, user);
+  }
+
+  /**
+   * Minimum d'heures de chaque staff d'un rôle : celui de l'agence qui l'embauche
+   * (HrSupplier.minHoursPerDay), 6 h par défaut quand rien n'est renseigné ou pour une personne.
+   */
+  private minHoursList(
+    role: any | null | undefined,
+    count: number,
+    hr: Awaited<ReturnType<StaffingContextService['loadHrContext']>>,
+    spaceId: string,
+  ): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const assignment = this.staffingContextService.pickAssignment(role ?? null, i, hr, spaceId);
+      const supplier = assignment.supplierId ? hr.suppliersById.get(assignment.supplierId) : null;
+      out.push(supplier?.minHoursPerDay ?? DEFAULT_MIN_HOURS);
+    }
+    return out;
   }
 }
