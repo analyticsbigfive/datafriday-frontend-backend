@@ -5,6 +5,7 @@
 // ajusté vivant).
 import api from '../client'
 import { hasPredictedRevenue } from '@/utils/staffingPredictedRevenue'
+import { hasPredictedTxCurve } from '@/utils/staffingPredictedTxCurve'
 
 export async function getEventStaffing(eventId) {
   try {
@@ -21,9 +22,16 @@ export async function getEventStaffing(eventId) {
 export async function generateEventStaffing(eventId, body) {
   try {
     const url = `/events/${eventId}/staffing/generate`
-    const res = hasPredictedRevenue(body?.predictedRevenueByElement)
-      ? await api.post(url, { predictedRevenueByElement: body.predictedRevenueByElement })
-      : await api.post(url)
+    // Corps optionnel : CA prédit par PDV et courbe tx/min par PDV (horaires optimisés).
+    // Chaque clé n'est envoyée que si elle est exploitable ; sans rien, POST sans corps.
+    const payload = {}
+    if (hasPredictedRevenue(body?.predictedRevenueByElement)) {
+      payload.predictedRevenueByElement = body.predictedRevenueByElement
+    }
+    if (hasPredictedTxCurve(body?.predictedTxPerMinByElement)) {
+      payload.predictedTxPerMinByElement = body.predictedTxPerMinByElement
+    }
+    const res = Object.keys(payload).length ? await api.post(url, payload) : await api.post(url)
     return res.data
   } catch (error) {
     console.error(`[STAFFING API] Error generating staffing for event ${eventId}:`, error)

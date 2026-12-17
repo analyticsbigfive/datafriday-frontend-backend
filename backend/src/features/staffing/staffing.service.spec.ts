@@ -157,6 +157,25 @@ describe('StaffingService.getStaffing : horaires suggérés et recalage des lign
     expect(prisma._realigned.map((o: any) => o.where.id).sort()).toEqual(['u', 'x']);
   });
 
+  it('une ligne ALGO aux horaires optimisés (courbe tx/min) garde ses heures, seulement contenue dans la fenêtre', async () => {
+    const event = { ...baseEvent, sessions: JSON.stringify([{ doorsOpening: '15:15' }]) };
+    const inside = { start: T('2026-09-19T15:00:00.000Z'), end: T('2026-09-19T19:30:00.000Z') };
+    const { prisma, staffingService } = build(event, [
+      line({ id: 'opt', scheduleOptimized: true, startTime: inside.start, endTime: inside.end }),
+      // Débordante : ramenée dans la fenêtre comme une ligne retouchée.
+      line({ id: 'over', scheduleOptimized: true, startTime: T('2026-09-19T05:00:00.000Z'), endTime: inside.end }),
+    ]);
+
+    const out = await staffingService.getStaffing('ev', 't1');
+
+    const byId = Object.fromEntries(out.elements[0].lines.map((l: any) => [l.id, l]));
+    expect(byId.opt.startTime).toEqual(inside.start);
+    expect(byId.opt.endTime).toEqual(inside.end);
+    expect(byId.over.startTime).toEqual(T('2026-09-19T11:15:00.000Z'));
+    expect(byId.over.endTime).toEqual(inside.end);
+    expect(prisma._realigned.map((o: any) => o.where.id)).toEqual(['over']);
+  });
+
   it("sans heure d'ouverture : repli sur le jour calendaire (comportement historique)", async () => {
     const event = { ...baseEvent, sessions: null, eventEndTime: null };
     const { staffingService } = build(event, []);
@@ -321,5 +340,55 @@ describe('StaffingGenerationService.generate : source du CA prédictif et averti
     expect(w).toBeDefined();
     expect(w.message).toBe("Aucun PDV n'atteint l'objectif de 1 000 € par TPE (CA prédit max : 999,6 €).");
     expect(out.warnings.map((x: any) => x.code)).not.toContain('AUCUNE_LIGNE_GENEREE');
+  });
+
+  // Horaires optimaux par la courbe tx/min prédite. Sans portes renseignées, la fenêtre va de
+  // 00:00 à 09:00 Paris le 19/09 (22:00Z la veille → 07:00Z). 3 000 € : n = 3 ; le jeu de test n'a pas de largeur, donc 0 TPE et 3 runners.
+  describe('horaires optimisés par la courbe tx/min', () => {
+    const lines = (prisma: any, elementId: string) =>
+      prisma._writes
+        .filter((w: any) => w.op === 'createMany')
+        .flatMap((w: any) => w.args.data)
+        .filter((l: any) => l.elementId === elementId);
+    const Z = (iso: string) => new Date(iso).getTime();
+
+    it('3 tx/min à 03:00 : toute l équipe entre à 03:00 et reste son minimum de 6 h par défaut', async () => {
+      const { prisma, staffingGenerationService } = build({ elements: [element('el1', 0)], versionRecords: null });
+      await staffingGenerationService.generate('ev', 't1', undefined, { el1: 3000 }, {
+        el1: { '2026-09-19T03:00': 3, '2026-09-19T03:30': 3 },
+      });
+      const created = lines(prisma, 'el1');
+      expect(created).toHaveLength(3);
+      for (const l of created) {
+        expect(l.startTime.getTime()).toBe(Z('2026-09-19T01:00:00.000Z'));
+        expect(l.endTime.getTime()).toBe(Z('2026-09-19T07:00:00.000Z'));
+      }
+    });
+
+    it('courbe faible : seuls les staffs réclamés sont créés, avec un avertissement', async () => {
+      const { prisma, staffingGenerationService } = build({ elements: [element('el1', 0)], versionRecords: null });
+      const out: any = await staffingGenerationService.generate('ev', 't1', undefined, { el1: 3000 }, {
+        el1: { '2026-09-19T03:00': 0.4 },
+      });
+      const created = lines(prisma, 'el1');
+      expect(created).toHaveLength(1);
+      // width null → 0 m linéaire → plafond TPE à 0 : les 3 staffs du jeu de test sont des runners.
+      expect(created[0].algoKey).toBe('RUNNER');
+      expect(created[0].startTime.getTime()).toBe(Z('2026-09-19T01:00:00.000Z'));
+      expect(out.warnings.map((w: any) => w.code)).toContain('STAFF_NON_REQUIS_PAR_LA_COURBE');
+    });
+
+    it('sans courbe, ou courbe sans activité : fenêtre pleine pour tous (comportement historique)', async () => {
+      for (const curve of [undefined, { el1: { '2026-09-19T03:00': 0 } }]) {
+        const { prisma, staffingGenerationService } = build({ elements: [element('el1', 0)], versionRecords: null });
+        await staffingGenerationService.generate('ev', 't1', undefined, { el1: 3000 }, curve as any);
+        const created = lines(prisma, 'el1');
+        expect(created).toHaveLength(3);
+        for (const l of created) {
+          expect(l.startTime.getTime()).toBe(Z('2026-09-18T22:00:00.000Z'));
+          expect(l.endTime.getTime()).toBe(Z('2026-09-19T07:00:00.000Z'));
+        }
+      }
+    });
   });
 });

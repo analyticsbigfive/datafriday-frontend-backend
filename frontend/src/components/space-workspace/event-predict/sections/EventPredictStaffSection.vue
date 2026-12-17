@@ -315,6 +315,8 @@ const props = defineProps({
   // BUG-391-02 : CA prédit par PDV affiché dans Event Predict ({ [elementId]: CA }).
   // Vide tant que la timeline n'est pas calculée : la génération garde alors son repli backend.
   predictedRevenueByElement: { type: Object, default: () => ({}) },
+  // Courbe tx/min prédite par PDV (tranches de 30 min) : horaires optimisés des staffs.
+  predictedTxPerMinByElement: { type: Object, default: () => ({}) },
 })
 
 const store = useStore()
@@ -544,6 +546,7 @@ async function onGenerate() {
     await store.dispatch('staffing/generate', {
       eventId: props.eventId,
       predictedRevenueByElement: props.predictedRevenueByElement,
+      predictedTxPerMinByElement: props.predictedTxPerMinByElement,
     })
     // Succès mais potentiellement 0 ligne créée → arme le bandeau explicatif
     // de l'état vide (BUG-258-01) ; sans effet si des cartes s'affichent.

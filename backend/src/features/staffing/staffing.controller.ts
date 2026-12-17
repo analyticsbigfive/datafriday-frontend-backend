@@ -81,7 +81,13 @@ export class StaffingController {
     @Body() dto?: GenerateStaffingDto,
   ) {
     // BUG-391-02 : CA prédit affiché à l'écran (optionnel, prioritaire sur la version par défaut).
-    return this.staffingGenerationService.generate(eventId, tenantId, user, dto?.predictedRevenueByElement);
+    return this.staffingGenerationService.generate(
+      eventId,
+      tenantId,
+      user,
+      dto?.predictedRevenueByElement,
+      dto?.predictedTxPerMinByElement,
+    );
   }
 
   @Post('events/:eventId/staffing/lines')
