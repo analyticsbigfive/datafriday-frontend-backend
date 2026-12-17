@@ -19,4 +19,17 @@ export class GenerateStaffingDto {
   @IsOptional()
   @IsObject()
   predictedRevenueByElement?: Record<string, number>;
+
+  @ApiPropertyOptional({
+    description:
+      'Courbe de transactions par minute prédite par PDV, par tranche de 30 min ' +
+      '({ [elementId]: { [début de tranche « YYYY-MM-DDTHH:MM » ou « HH:MM »]: max tx/min } }). ' +
+      'Sert à optimiser les horaires des caissiers, runners et Manager de PDV. Absente : fenêtre pleine.',
+    type: 'object',
+    additionalProperties: { type: 'object' },
+    example: { 'element-id-1': { '2026-12-19T19:00': 0.4, '2026-12-19T19:30': 2.8 } },
+  })
+  @IsOptional()
+  @IsObject()
+  predictedTxPerMinByElement?: Record<string, Record<string, number>>;
 }

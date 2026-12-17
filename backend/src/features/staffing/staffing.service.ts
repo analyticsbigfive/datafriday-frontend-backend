@@ -55,7 +55,9 @@ export class StaffingService {
     const realigned = new Map<string, { startTime: Date; endTime: Date }>();
     for (const l of lines) {
       let next: { startTime: Date; endTime: Date } | null = null;
-      if (l.source === 'ALGO' && !l.userModified) {
+      // Une ligne ALGO aux horaires optimisés (courbe tx/min) garde ses heures : elle est seulement
+      // contenue dans la fenêtre, comme une ligne retouchée. Régénérer les recalcule.
+      if (l.source === 'ALGO' && !l.userModified && !l.scheduleOptimized) {
         next = { startTime: ctx.lineStart, endTime: ctx.lineEnd };
       } else {
         const start = new Date(Math.max(l.startTime.getTime(), ctx.lineStart.getTime()));
