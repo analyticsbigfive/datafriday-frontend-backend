@@ -523,6 +523,8 @@
 <script>
 import { computed } from "vue";
 import { kitchenCsvLabel } from '@/composables/useKitchenOptions';
+import { buildMenuItemCsvRows } from '@/utils/menuItemCsvExport';
+import { downloadCSV } from '@/utils/csv';
 import { useTheme } from "vuetify";
 // Import EXPLICITE des deux tables (sous-chemin public `vuetify/components/*`) :
 // l'auto-import de webpack-plugin-vuetify résout les composants depuis les balises
@@ -975,6 +977,8 @@ export default {
         spaceIds,
         spaceCount: spaceIds.length,
         spaceNames: spaceIds.map((sid) => this.getSpaceName(sid)),
+        // IDs de saisons : lus par matchesSeasonFilter (filtre client, vues regroupée et grille).
+        seasonIds: Array.isArray(item?.seasonIds) ? item.seasonIds.map(String) : [],
         seasonNames,
         seasonCount: seasonNames.length,
         price: top.ttc,
@@ -1071,87 +1075,12 @@ export default {
         const source = this.filteredItems.length ? this.filteredItems : (this.items || [])
         if (!source.length) { this.exportLoading = false; return }
 
-        const headers = [
-          // "Display Name Ref" (pas "Display Name" tout court) : évite une collision avec
-          // l'alias historique 'display name' → name du menu item lui-même côté import CSV.
-          'Name', 'Type', 'Category', 'Brand', 'Display Name Ref',
-          'Ready for Sale', 'Kitchen Type', 'Combo Item', 'Number of Pieces (Recipe)',
-          'Price TTC', 'Price HT', 'VAT %', 'Discount Type', 'Discount Value',
-          'Storage Type', 'Diet', 'Space', 'Description',
-          // Une ligne par ingrédient/composant/packaging de la recette — identifiés par NOM
-          // (pas par ID interne, qui n'a aucun sens d'un compte à l'autre) pour que le fichier
-          // reste lisible et exploitable en dehors de ce tenant précis.
-          'Line Type', 'Line Item Name', 'Line Quantity', 'Line Unit Cost', 'Line Total Cost',
-        ]
-
-        const rows = []
-        for (const item of source) {
-          const raw = item._raw || {}
-          const lines = [
-            ...(raw.ingredients || []).map((l) => ({ type: 'Ingredient', name: l.ingredient?.name || '', qty: l.numberOfUnits, unitCost: l.unitCost, totalCost: l.totalCost })),
-            ...(raw.components || []).map((l) => ({ type: 'Component', name: l.component?.name || '', qty: l.numberOfUnits, unitCost: l.unitCost, totalCost: l.totalCost })),
-            ...(raw.packagings || []).map((l) => ({ type: 'Packaging', name: l.packaging?.name || '', qty: l.numberOfUnits, unitCost: l.unitCost, totalCost: l.totalCost })),
-          ]
-          // Un article sans aucune ligne de recette garde quand même UNE ligne dans l'export
-          // (sinon il disparaîtrait silencieusement du fichier).
-          if (!lines.length) lines.push({ type: '', name: '', qty: '', unitCost: '', totalCost: '' })
-
-          const itemColumns = [
-            String(raw.name || item.name || ''),
-            // item.type/item.category valent "-" quand l'article n'a pas de type/catégorie
-            // (placeholder d'affichage table/grille, cf. mapItemToRow) — NE PAS l'utiliser en
-            // repli ici, sinon l'export écrit littéralement "-" comme si c'était un vrai nom de
-            // type, et le réimport échoue en cherchant un type nommé "-" (BUG-110).
-            String(raw.productType?.name || ''),
-            String(raw.productCategory?.name || ''),
-            String(raw.brand?.name || ''),
-            String(raw.displayName?.name || ''),
-            String(raw.readyForSale ?? ''),
-            kitchenCsvLabel(raw, this.$store.getters['kitchens/kitchens']),
-            String(raw.comboItem ?? ''),
-            String(raw.numberOfPiecesRecipe ?? ''),
-            String(item.price ?? ''),
-            String(item.priceHt ?? ''),
-            String(item.vatRate ?? ''),
-            String(raw.discountType || ''),
-            String(raw.discountValue ?? ''),
-            String((raw.storageType || []).join('; ')),
-            String((raw.diet || []).join('; ')),
-            String((item.spaceNames || []).join('; ')),
-            String(raw.description || ''),
-          ]
-
-          for (const line of lines) {
-            rows.push([
-              ...itemColumns,
-              String(line.type),
-              String(line.name),
-              String(line.qty ?? ''),
-              String(line.unitCost ?? ''),
-              String(line.totalCost ?? ''),
-            ])
-          }
-        }
-
-        const escape = cell => {
-          const s = String(cell ?? '')
-          return (s.includes(',') || s.includes('"') || s.includes('\n'))
-            ? '"' + s.replace(/"/g, '""') + '"'
-            : s
-        }
-
-        const csvContent = [headers, ...rows]
-          .map(row => row.map(escape).join(','))
-          .join('\n')
-
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-        const link = document.createElement('a')
-        link.setAttribute('href', URL.createObjectURL(blob))
-        link.setAttribute('download', `menu-items-${new Date().toISOString().split('T')[0]}.csv`)
-        link.style.visibility = 'hidden'
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
+        const kitchens = this.$store.getters['kitchens/kitchens']
+        const rows = buildMenuItemCsvRows(source, {
+          kitchenLabel: (raw) => kitchenCsvLabel(raw, kitchens),
+          seasonName: (id) => this.seasonNameById(id),
+        })
+        downloadCSV(rows, 'menu-items')
       } catch (error) {
         console.error('Error exporting to CSV:', error)
         alert('Failed to export CSV. Please try again.')

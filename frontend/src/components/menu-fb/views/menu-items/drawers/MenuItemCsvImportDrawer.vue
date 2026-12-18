@@ -152,6 +152,9 @@
           <v-chip v-if="invalidRows.length" size="x-small" color="error" variant="tonal">
             {{ invalidRows.length }} {{ t('menuItemImportErrors') }}
           </v-chip>
+          <v-chip v-if="updateRows.length" size="x-small" color="info" variant="tonal">
+            {{ updateRows.length }} à mettre à jour (par ID)
+          </v-chip>
           <v-chip v-if="duplicateRows.length" size="x-small" color="warning" variant="tonal">
             {{ duplicateRows.length }} déjà existants
           </v-chip>
@@ -309,7 +312,7 @@
           <div class="text-h6 font-weight-bold mi-title">
             {{ importFailed.length ? 'Import partiellement réussi' : t('menuItemImportSuccess') }}
           </div>
-          <div class="text-body-2 mi-subtitle">{{ importedCount }} {{ t('menuItemImportItems') }}</div>
+          <div class="text-body-2 mi-subtitle">{{ importedCount }} {{ t('menuItemImportItems') }}<span v-if="updatedCount"> ({{ updatedCount }} mis à jour par ID)</span></div>
 
           <!-- BUG-112 : récapitulatif des référentiels créés automatiquement pendant cet import -->
           <div v-if="autoCreatedSummary" class="mi-notice" style="max-width:420px;">
@@ -418,7 +421,8 @@ import { computed } from 'vue'
 import { kitchenChoiceFromCsv, kitchenPayloadFrom } from '@/composables/useKitchenOptions';
 import { useTheme } from 'vuetify'
 import { useI18n } from '@/i18n/useI18n'
-import { bulkCreateMenuItems, createMenuItem, replaceMenuItemComboItems } from '@/api/endpoints/menu-item.api'
+import { bulkCreateMenuItems, createMenuItem, updateMenuItem, replaceMenuItemComboItems } from '@/api/endpoints/menu-item.api'
+import { resolveMenuItemRecipeLines, resolveSeasonIds, splitSemicolonList } from '@/utils/menuItemCsvImport'
 import { createProductType, createProductCategory } from '@/api/endpoints/product.api'
 import { createBrandName } from '@/api/endpoints/brand-name.api'
 import { createDisplayName } from '@/api/endpoints/display-name.api'
@@ -452,10 +456,14 @@ const MENU_ITEM_FIELDS = [
   { key: 'storageType',    label: 'Storage Type',               required: false, group: 'details' },
   { key: 'diet',           label: 'Diet',                       required: false, group: 'details' },
   { key: 'space',          label: 'Space',                       required: false, group: 'details' },
+  { key: 'season',         label: 'Season',                      required: false, group: 'details' },
+  { key: 'allergens',      label: 'Allergens',                   required: false, group: 'details' },
+  { key: 'inventoryUnit',  label: 'Inventory Unit',              required: false, group: 'details' },
   { key: 'inventoryPackagingType', label: 'Packaging Type',      required: false, group: 'details' },
   { key: 'inventoryNumberOfUnits', label: 'Number of units',     required: false, group: 'details' },
   { key: 'description',    label: 'Description',                required: false, group: 'details' },
   { key: 'lineType',       label: 'Line Type',                   required: false, group: 'recipe' },
+  { key: 'lineItemId',     label: 'Line Item ID',                required: false, group: 'recipe' },
   { key: 'lineItemName',   label: 'Line Item Name',              required: false, group: 'recipe' },
   { key: 'lineQuantity',   label: 'Line Quantity',                required: false, group: 'recipe' },
   { key: 'lineUnitCost',   label: 'Line Unit Cost',              required: false, group: 'recipe' },
@@ -534,6 +542,15 @@ const HEADER_MAP = {
   // Nouvel export "une ligne par ligne de recette" (BUG-107) — résolues par NOM, pas par id.
   'line type':        'lineType',
   'line item name':   'lineItemName',
+  'line item id':     'lineItemId',
+  'season':           'season',
+  'seasons':          'season',
+  'saison':           'season',
+  'saisons':          'season',
+  'allergens':        'allergens',
+  'allergènes':       'allergens',
+  'allergenes':       'allergens',
+  'inventory unit':   'inventoryUnit',
   'line quantity':    'lineQuantity',
   'line unit cost':   'lineUnitCost',
   'line total cost':  'lineTotalCost',
@@ -555,6 +572,7 @@ function groupCsvRows(rows) {
       group = { ...row, recipeLines: [] }
       delete group.lineType
       delete group.lineItemName
+      delete group.lineItemId
       delete group.lineQuantity
       delete group.lineUnitCost
       delete group.lineTotalCost
@@ -563,8 +581,9 @@ function groupCsvRows(rows) {
     }
     const lineType = String(row.lineType || '').trim()
     const lineName = String(row.lineItemName || '').trim()
-    if (lineType && lineName) {
-      group.recipeLines.push({ type: lineType, name: lineName, qty: row.lineQuantity })
+    const lineId = String(row.lineItemId || '').trim()
+    if (lineType && (lineName || lineId)) {
+      group.recipeLines.push({ type: lineType, id: lineId, name: lineName, qty: row.lineQuantity })
     }
   }
   return groups
@@ -729,6 +748,7 @@ export default {
       importing: false,
       importError: '',
       importedCount: 0,
+      updatedCount: 0,          // articles existants écrasés par Menu Item ID
       importFailed: [],         // BUG-85 : [{ name, message }] des lignes withRecipe en échec
       importBulkCountUnknown: false, // BUG-85 : la réponse bulk n'a pas renvoyé de count exploitable
       // BUG-111 : listes repliées par défaut (bruit visuel sans action possible dessus).
@@ -833,26 +853,26 @@ export default {
         return { row, valid: true, typeObj: tc.typeObj, catObj: tc.catObj }
       })
     },
+    // Articles déjà présents dans le compte, par ID réel (un nom peut exister en double).
+    menuItemIdSet() {
+      return new Set((this.$store.getters['menuItems/rows'] || []).map(m => String(m?.id ?? '').trim()).filter(Boolean))
+    },
     validRows() {
       return this.rowResolutions
         .filter(r => r.valid)
         .map(r => r.row)
-        .filter(row => !this.existingMenuItemNames.has(this.normalizeName(row.name)))
+        .filter(row => this.isUpdateRow(row) || !this.existingMenuItemNames.has(this.normalizeName(row.name)))
     },
+    updateRows() { return this.validRows.filter(row => this.isUpdateRow(row)) },
+    createRows() { return this.validRows.filter(row => !this.isUpdateRow(row)) },
     invalidRows() { return this.rowResolutions.filter(r => !r.valid) },
-    // BUG-86 : lignes par ailleurs valides mais dont le nom correspond déjà à un menu item
-    // existant — exclues de l'import et listées séparément comme "déjà existantes".
+    // BUG-86 : lignes par ailleurs valides, sans ID connu, dont le nom correspond déjà à un menu
+    // item existant — exclues de l'import et listées séparément comme "déjà existantes".
     duplicateRows() {
       return this.rowResolutions
         .filter(r => r.valid)
         .map(r => r.row)
-        .filter(row => this.existingMenuItemNames.has(this.normalizeName(row.name)))
-    },
-    // BUG-112 : n'affiche dans l'aperçu que les champs réellement mappés à une colonne
-    // (avant, se basait sur les clés présentes dans csvRows — désormais toujours toutes
-    // présentes puisque mappedRawRows peuple systématiquement chaque champ, mappé ou non).
-    visibleColumns() {
-      return MENU_ITEM_FIELDS.filter(f => this.mapping[f.key])
+        .filter(row => !this.isUpdateRow(row) && this.existingMenuItemNames.has(this.normalizeName(row.name)))
     },
     previewRows() { return this.validRows.slice(0, 5) },
     // BUG-107 : lookups nom→id pour résoudre les lignes de recette et les référentiels
@@ -936,6 +956,36 @@ export default {
     },
     menuItemValidIds() {
       return new Set(this.menuItemNameToId.values())
+    },
+    // Lookups { ids, nameToId } par type de ligne de recette : l'ID (Line Item ID) l'emporte,
+    // le nom sert de repli (voir utils/menuItemCsvImport.js). Les ID viennent de TOUTES les
+    // entités (un nom peut exister en double, nameToId ne garde que la première).
+    recipeLookups() {
+      const ids = (rows, pick) => new Set((rows || []).map(pick).map(v => String(v ?? '').trim()).filter(Boolean))
+      const mpRows = this.$store.getters['marketPriceIngredients/rows'] || []
+      const ingredientIds = new Set()
+      for (const mp of mpRows) {
+        const list = mp?.ingredients || mp?.ingredientList || mp?.items || mp?.data?.ingredients || []
+        for (const ing of (Array.isArray(list) ? list : [])) {
+          const id = String(ing?.id ?? ing?._id ?? ing?.ingredientId ?? ing?.ingredient?.id ?? '').trim()
+          if (id) ingredientIds.add(id)
+        }
+      }
+      return {
+        ingredient: { ids: ingredientIds, nameToId: this.ingredientNameToId },
+        component: { ids: ids(this.$store.getters['menuComponents/rows'], r => r?.id), nameToId: this.componentNameToId },
+        packaging: { ids: ids(this.$store.getters['packaging/rows'], r => r?.id), nameToId: this.packagingNameToId },
+        menuItem: { ids: this.menuItemIdSet, nameToId: this.menuItemNameToId },
+      }
+    },
+    seasonNameToId() {
+      const map = new Map()
+      for (const s of (this.$store.getters['seasons/seasons'] || [])) {
+        const id = String(s?.id ?? s?._id ?? '').trim()
+        const name = String(s?.name ?? '').trim().toLowerCase()
+        if (id && name) map.set(name, id)
+      }
+      return map
     },
     // MenuItem existants du compte cible, par nom — pour résoudre l'auto-référence "Combo Item"
     // (une ligne référence un autre MenuItem, soit une autre ligne de CE fichier, soit un item
@@ -1051,6 +1101,11 @@ export default {
   },
 
   methods: {
+    // Ligne dont « Menu Item ID » est un ID réel de ce compte : elle ÉCRASE cet article
+    // (même si le nom du fichier diffère : renommage). Sans ID connu, le nom décide (doublon ignoré).
+    isUpdateRow(row) {
+      return !!row.csvId && this.menuItemIdSet.has(String(row.csvId).trim())
+    },
     dotClass(i) {
       if (this.step > i + 1) return 'mi-dot--done'
       if (this.step === i + 1) return 'mi-dot--active'
@@ -1158,13 +1213,15 @@ export default {
     // multi-lignes (BUG-107/108) : ces 2 lignes CSV représentent UN SEUL article.
     downloadTemplate() {
       const headers = [
-        'Name', 'Type', 'Category', 'Price TTC', 'VAT %', 'Ready for Sale', 'Combo Item',
+        // « Menu Item ID » et « Line Item ID » : laisser vides pour créer ; un ID existant de ce
+        // compte (export de l'app) écrase l'article / désigne la ligne de recette sans ambiguïté.
+        'Menu Item ID', 'Name', 'Type', 'Category', 'Price TTC', 'VAT %', 'Ready for Sale', 'Combo Item',
         'Brand', 'Kitchen Type', 'Number of Pieces (Recipe)', 'Storage Type', 'Diet', 'Description',
-        'Line Type', 'Line Item Name', 'Line Quantity',
+        'Line Type', 'Line Item ID', 'Line Item Name', 'Line Quantity',
       ]
       const rows = [
-        ['Classic Burger', 'Food', 'Burgers', '12.50', '10', 'Yes', 'No', '', 'Local', '1', 'Cold', '', 'Beef burger with cheese', 'Ingredient', 'Beef Patty', '1'],
-        ['Classic Burger', 'Food', 'Burgers', '12.50', '10', 'Yes', 'No', '', 'Local', '1', 'Cold', '', 'Beef burger with cheese', 'Ingredient', 'Burger Bun', '1'],
+        ['', 'Classic Burger', 'Food', 'Burgers', '12.50', '10', 'Yes', 'No', '', 'Local', '1', 'Cold', '', 'Beef burger with cheese', 'Ingredient', '', 'Beef Patty', '1'],
+        ['', 'Classic Burger', 'Food', 'Burgers', '12.50', '10', 'Yes', 'No', '', 'Local', '1', 'Cold', '', 'Beef burger with cheese', 'Ingredient', '', 'Burger Bun', '1'],
       ]
       const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n')
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -1215,27 +1272,8 @@ export default {
     // est quand même créé) et remontée dans `unresolved` pour affichage — pas de rejet de
     // l'article entier pour une seule ligne de recette introuvable.
     resolveRecipeLines(row) {
-      const ingredients = [], components = [], packagings = [], unresolved = []
-      for (const line of (row.recipeLines || [])) {
-        const qty = Number(line.qty) || 0
-        if (!qty) continue
-        const key = String(line.name || '').trim().toLowerCase()
-        const type = String(line.type || '').trim().toLowerCase()
-        if (type === 'ingredient') {
-          const id = this.ingredientNameToId.get(key)
-          if (id) ingredients.push({ ingredientId: id, numberOfUnits: qty })
-          else unresolved.push({ item: row.name, type: 'Ingredient', name: line.name })
-        } else if (type === 'component') {
-          const id = this.componentNameToId.get(key)
-          if (id) components.push({ componentId: id, numberOfUnits: qty })
-          else unresolved.push({ item: row.name, type: 'Component', name: line.name })
-        } else if (type === 'packaging') {
-          const id = this.packagingNameToId.get(key)
-          if (id) packagings.push({ packagingId: id, numberOfUnits: qty })
-          else unresolved.push({ item: row.name, type: 'Packaging', name: line.name })
-        }
-      }
-      return { ingredients, components, packagings, unresolved }
+      const r = resolveMenuItemRecipeLines(row.recipeLines, this.recipeLookups, { selfId: this.isUpdateRow(row) ? String(row.csvId).trim() : '' })
+      return { ...r, unresolved: r.unresolved.map(u => ({ item: row.name, ...u })) }
     },
     // Résout la colonne "Recipe" packée du fichier historique (parseRecipe() ne retourne que des
     // refs brutes, jamais résolues — voir sa doc). Ingredient/Packaging : priorité (a) id réel
@@ -1286,12 +1324,12 @@ export default {
 
       return { ingredients, packagings, components, comboItems, unresolved }
     },
-    buildPayload(row) {
+    // isUpdate (écrasement par ID) : une cellule vide ne modifie JAMAIS la valeur existante
+    // (basePrice omis si vide) ; les lignes de recette présentes remplacent la recette entière.
+    buildPayload(row, { isUpdate = false } = {}) {
       const { typeObj, catObj } = this.resolveTypeCategory(row)
-      const payload = {
-        name: row.name,
-        basePrice: Number(row.basePrice) || 0,
-      }
+      const payload = { name: row.name }
+      if (!isUpdate || String(row.basePrice ?? '').trim() !== '') payload.basePrice = Number(row.basePrice) || 0
       // BUG-110 : typeObj/catObj peuvent être null (article légitimement sans type/catégorie) —
       // typeId/categoryId sont optionnels côté backend, on ne les envoie que si résolus.
       if (typeObj) payload.typeId = typeObj.id || typeObj._id
@@ -1329,6 +1367,12 @@ export default {
           .filter(Boolean)
         if (spaceIds.length) payload.spaceIds = spaceIds
       }
+      if (row.season) {
+        const seasonIds = resolveSeasonIds(row.season, this.seasonNameToId)
+        if (seasonIds.length) payload.seasonIds = seasonIds
+      }
+      if (row.allergens) payload.allergens = splitSemicolonList(row.allergens)
+      if (row.inventoryUnit) payload.inventoryUnit = row.inventoryUnit
       if (row.inventoryPackagingType) payload.inventoryPackagingType = row.inventoryPackagingType
       if (row.inventoryNumberOfUnits) payload.inventoryNumberOfUnits = Number(row.inventoryNumberOfUnits) || undefined
       // Nouveau format multi-lignes (Line Type/Line Item Name, BUG-108) — prioritaire s'il est
@@ -1344,10 +1388,29 @@ export default {
         if (comboItems.length) payload._pendingComboRefs = comboItems
       }
       if (row.recipeLines?.length) {
-        const { ingredients, components, packagings } = this.resolveRecipeLines(row)
-        if (ingredients.length) payload.ingredients = ingredients
-        if (components.length)  payload.components  = components
-        if (packagings.length)  payload.packagings  = packagings
+        const { ingredients, components, packagings, comboItems, pendingCombos } = this.resolveRecipeLines(row)
+        if (isUpdate) {
+          // Recette remplacée en entier : les types absents du fichier sont vidés.
+          payload.ingredients = ingredients
+          payload.components = components
+          payload.packagings = packagings
+          if (comboItems.length) payload.comboItems = comboItems
+        } else {
+          if (ingredients.length) payload.ingredients = ingredients
+          if (components.length)  payload.components  = components
+          if (packagings.length)  payload.packagings  = packagings
+          if (comboItems.length)  payload.comboItems  = comboItems
+        }
+        // Menu Items d'un combo désignés par nom et pas encore connus (créés par ce fichier) :
+        // jamais envoyés tels quels, résolus en passe 2 (voir runImport).
+        // La composition complète passe alors par la passe 2 (déjà résolus + à résoudre).
+        if (pendingCombos.length) {
+          payload._pendingComboRefs = [
+            ...comboItems.map(c => ({ refId: c.childId, name: '', quantity: c.quantity })),
+            ...pendingCombos.map(c => ({ refId: c.refId, name: c.name, quantity: c.quantity })),
+          ]
+          delete payload.comboItems
+        }
       }
       return payload
     },
@@ -1428,6 +1491,18 @@ export default {
         }
       }
     },
+    async updateMenuItemWithRateLimitRetry(id, payload, maxAttempts = 5) {
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          return await updateMenuItem(id, payload)
+        } catch (e) {
+          const isLastAttempt = attempt === maxAttempts
+          if (e?.response?.status !== 429 || isLastAttempt) throw e
+          const retryAfterSec = Number(e.response.headers?.['retry-after']) || 5
+          await new Promise(resolve => setTimeout(resolve, Math.min(retryAfterSec, 90) * 1000 + 500))
+        }
+      }
+    },
     async replaceComboItemsWithRateLimitRetry(id, comboItems, maxAttempts = 5) {
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
@@ -1452,6 +1527,7 @@ export default {
       this.createdBrands = []
       this.createdDisplayNames = []
       this.unresolvedComboRefs = []
+      this.updatedCount = 0
       this.importProgress = 0
       try {
         // BUG-112 : crée d'abord les référentiels manquants détectés dans validRows, pour que
@@ -1462,15 +1538,21 @@ export default {
         await this.$store.dispatch('kitchens/fetchKitchens')
         // validRows exclut déjà les doublons déjà en base (BUG-86) — ce qui suit n'envoie que
         // des lignes importables (type/catégorie non résolus ne bloquent plus, BUG-112).
-        const allItems = this.validRows.map(r => this.buildPayload(r))
+        const allItems = this.createRows.map(r => this.buildPayload(r))
+        // Écrasement par « Menu Item ID » : PATCH de l'article existant (cellules vides ignorées).
+        const updateTargets = this.updateRows.map(r => ({
+          id: String(r.csvId).trim(),
+          payload: this.buildPayload(r, { isUpdate: true }),
+        }))
 
         const hasRecipe = item =>
           item.ingredients?.length || item.components?.length || item.packagings?.length
+          || item.comboItems?.length || item._pendingComboRefs?.length
 
         const withRecipe    = allItems.filter(hasRecipe)
         const withoutRecipe = allItems.filter(item => !hasRecipe(item))
 
-        this.importTotal = withRecipe.length + (withoutRecipe.length ? 1 : 0)
+        this.importTotal = withRecipe.length + (withoutRecipe.length ? 1 : 0) + updateTargets.length
 
         let totalCreated = 0
         // Nom (minuscule) -> id réel, alimenté au fil de l'import — sert à la passe 2 (résolution
@@ -1535,6 +1617,32 @@ export default {
           }
         }
 
+        // Écrasement des articles existants (Menu Item ID connu), même concurrence bornée + retry 429.
+        let totalUpdated = 0
+        for (let i = 0; i < updateTargets.length; i += IMPORT_CONCURRENCY) {
+          const chunk = updateTargets.slice(i, i + IMPORT_CONCURRENCY)
+          const results = await Promise.all(chunk.map(async ({ id, payload: full }) => {
+            const payload = { ...full }
+            const pendingComboRefs = payload._pendingComboRefs
+            delete payload._pendingComboRefs
+            try {
+              await this.updateMenuItemWithRateLimitRetry(id, payload)
+              nameToRealId.set(String(payload.name || '').trim().toLowerCase(), id)
+              if (pendingComboRefs?.length) itemsWithCombo.push({ realId: id, name: payload.name, comboRefs: pendingComboRefs })
+              return { ok: true }
+            } catch (e) {
+              return { ok: false, name: payload.name || '(sans nom)', message: e?.response?.data?.message || e?.message || 'Erreur inconnue' }
+            } finally {
+              this.importProgress++
+            }
+          }))
+          for (const r of results) {
+            if (r.ok) totalUpdated++
+            else this.importFailed.push({ name: r.name, message: r.message })
+          }
+        }
+        this.updatedCount = totalUpdated
+
         // Passe 2 : résolution des références Combo Item/Component déférées (auto-référence vers
         // une autre ligne de CE fichier, ou vers un MenuItem déjà existant dans ce tenant) —
         // nécessite que TOUS les items de la passe 1 aient un id réel, indépendamment de l'ordre
@@ -1546,20 +1654,20 @@ export default {
             for (const ref of comboRefs) {
               let resolvedId
               // (a) déjà un vrai id de ce tenant (round-trip après un futur export packé).
-              if (this.menuItemValidIds.has(ref.refId)) {
+              if (this.menuItemIdSet.has(ref.refId)) {
                 resolvedId = ref.refId
               } else {
                 // (b) auto-référence vers une autre ligne de CE fichier (Menu Item ID legacy) —
                 // résolue soit contre un item tout juste créé dans cette passe (nameToRealId),
                 // soit contre un item qui existait déjà avant cet import (menuItemNameToId).
-                const targetName = this.csvIdToName.get(ref.refId)
+                const targetName = this.csvIdToName.get(ref.refId) || ref.name
                 if (targetName) {
                   resolvedId = nameToRealId.get(targetName.trim().toLowerCase())
                     || this.menuItemNameToId.get(targetName.trim().toLowerCase())
                 }
               }
-              if (resolvedId) lines.push({ childId: resolvedId, quantity: ref.quantity })
-              else this.unresolvedComboRefs.push({ name, refId: ref.refId })
+              if (resolvedId && resolvedId !== realId) lines.push({ childId: resolvedId, quantity: ref.quantity })
+              else if (!resolvedId) this.unresolvedComboRefs.push({ name, refId: ref.name || ref.refId })
             }
             if (!lines.length) return
             try {
@@ -1570,7 +1678,7 @@ export default {
           }))
         }
 
-        this.importedCount = totalCreated
+        this.importedCount = totalCreated + totalUpdated
         this.$emit('imported')
       } catch (e) {
         this.importError = e?.message || 'Une erreur est survenue lors de l\'import.'

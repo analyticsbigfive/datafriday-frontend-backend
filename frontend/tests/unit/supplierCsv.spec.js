@@ -9,9 +9,10 @@ const suppliers = [{
 describe('supplierCsv', () => {
   it('exporte en-tête + lignes avec les sites par nom', () => {
     const rows = buildSupplierCsvRows(suppliers, spaces)
-    expect(rows[0][0]).toBe('Nom')
-    expect(rows[1][3]).toBe('0102')
-    expect(rows[1][7]).toBe('Jean Bouin | Adidas arena')
+    expect(rows[0].slice(0, 2)).toEqual(['Supplier ID', 'Nom'])
+    expect(rows[1][0]).toBe('s1')
+    expect(rows[1][4]).toBe('0102')
+    expect(rows[1][8]).toBe('Jean Bouin | Adidas arena')
   })
 
   it('détecte le point-virgule', () => {
@@ -50,6 +51,20 @@ describe('supplierCsv', () => {
     const { items } = parseSupplierCsv('Nom,Ville\nalazard,Lille', { spaces, suppliers })
     expect(items[0]).toMatchObject({ action: 'update', id: 's1', payload: { name: 'alazard', city: 'Lille' } })
     expect(items[0].payload.email).toBeUndefined()
+  })
+
+  it('écrase par Supplier ID : le nom du fichier peut différer (renommage)', () => {
+    const { items, errors } = parseSupplierCsv('Supplier ID,Nom,Ville\ns1,Alazard SAS,Lille', { spaces, suppliers })
+    expect(errors).toEqual([])
+    expect(items[0]).toMatchObject({ action: 'update', id: 's1', payload: { name: 'Alazard SAS', city: 'Lille' } })
+  })
+
+  it('ID inconnu : retombe sur le nom, sinon création', () => {
+    const byName = parseSupplierCsv('Supplier ID,Nom\nzzz,Alazard', { spaces, suppliers })
+    expect(byName.items[0]).toMatchObject({ action: 'update', id: 's1' })
+    const unknown = parseSupplierCsv('Supplier ID,Nom\nzzz,Autre', { spaces, suppliers })
+    expect(unknown.items).toEqual([])
+    expect(unknown.errors[0].message).toMatch(/obligatoire/)
   })
 
   it('rejette un fichier sans colonne Nom', () => {
