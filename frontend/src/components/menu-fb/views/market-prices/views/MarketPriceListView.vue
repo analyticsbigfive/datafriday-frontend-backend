@@ -554,7 +554,7 @@ export default {
         const headers = [
           'Product ID', 'Market Price ID',
           'Item Name', 'Good Type', 'Category', 'Image URL',
-          'Supplier Name', 'Supplier Item', 'Industrial',
+          'Supplier Name', 'Supplier ID', 'Supplier Item', 'Industrial',
           'Recipe Unit', 'Purchase Unit', 'Purchase Unit Conversion', 'Units Per Purchase',
           'Price (Package Total) (EUR)', 'Cost Per Recipe Unit (EUR)',
           'Purchased In (Packaging)', 'Stored In (Packaging)',
@@ -589,6 +589,7 @@ export default {
                 category,
                 imageUrl,
                 String(sr?.supplierName || ''),
+                String(sr?.supplierId || ''),
                 String(sr?.supplierItemName || ''),
                 String(sr?.industrialName || ''),
                 recipeUnit,
@@ -607,7 +608,7 @@ export default {
               ]);
             }
           } else {
-            csvData.push([productId, '', itemName, goodType, category, imageUrl, '', '', '', recipeUnit, '', '', '', '', '', '', '', '', '', '', '', '']);
+            csvData.push([productId, '', itemName, goodType, category, imageUrl, '', '', '', '', recipeUnit, '', '', '', '', '', '', '', '', '', '', '', '']);
           }
         }
 
@@ -677,8 +678,11 @@ export default {
         for (const item of this.items || []) {
           const itemName = String(item?.name || item?.itemName || '');
           const marketPrices = (item?.supplierRows || []).map((sr) => buildSegment(item, sr)).join('|');
+          // Item ID = identifiant du produit (même règle que « Product ID » de l'export plat),
+          // et non plus le nom de l'article répété.
+          const itemId = (item?.supplierRows || []).map((sr) => String(sr?.id || '')).filter(Boolean).sort()[0] || '';
           csvData.push([
-            itemName,
+            itemId,
             itemName,
             String(item?.goodType || item?.type || ''),
             String(item?.category || ''),
