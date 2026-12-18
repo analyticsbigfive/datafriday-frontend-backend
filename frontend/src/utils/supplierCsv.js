@@ -4,9 +4,11 @@ import { getSupplierPhone, getSupplierSiteNames } from '@/utils/supplierHelpers'
 // Export / import CSV des fournisseurs (page Menu F&B > Fournisseurs).
 // Colonnes : celles de la fiche fournisseur. Les sites sont écrits par NOM (jamais par id)
 // et séparés par « | » ; l'import les relie aux espaces du tenant par nom.
+// Le « Supplier ID » désigne le fournisseur à écraser (le nom peut alors changer) ; sans ID connu,
+// il est retrouvé par son nom.
 
 export const SUPPLIER_CSV_HEADERS = [
-  'Nom', 'Contact', 'Email', 'Téléphone', 'Adresse', 'Ville', 'Code postal', 'Sites', 'Secteurs', 'Notes',
+  'Supplier ID', 'Nom', 'Contact', 'Email', 'Téléphone', 'Adresse', 'Ville', 'Code postal', 'Sites', 'Secteurs', 'Notes',
 ]
 export const SUPPLIER_CSV_LIST_SEPARATOR = '|'
 
@@ -14,6 +16,7 @@ export const SUPPLIER_CSV_LIST_SEPARATOR = '|'
 const REQUIRED_ON_CREATE = ['name', 'contactName', 'email', 'phone', 'address', 'city', 'postcode']
 
 const COLUMN_ALIASES = {
+  id: ['supplier id', 'supplierid', 'id fournisseur', 'id'],
   name: ['nom', 'name', 'fournisseur', 'supplier'],
   contactName: ['contact', 'nom du contact', 'contact name', 'contactname'],
   email: ['email', 'e-mail', 'mail'],
@@ -37,6 +40,7 @@ const normalize = (v) =>
 /** Lignes CSV (en-tête inclus) pour la liste de fournisseurs donnée. */
 export function buildSupplierCsvRows(suppliers, spaces) {
   const rows = (suppliers || []).map((s) => [
+    s.id,
     s.name,
     s.contactName,
     s.email,
@@ -62,7 +66,7 @@ const splitList = (v) =>
 
 /**
  * Transforme le texte d'un CSV en opérations create / update.
- * Un fournisseur est reconnu par son nom (insensible à la casse et aux accents) : trouvé = mise à jour
+ * Un fournisseur est reconnu par son ID, à défaut par son nom (insensible à la casse et aux accents) : trouvé = mise à jour
  * des seules colonnes renseignées, sinon création (tous les champs obligatoires requis).
  * @returns {{ items: Array<{action:'create'|'update', id?:string, line:number, name:string, payload:Object}>,
  *             errors: Array<{line:number, message:string}> }}
@@ -82,6 +86,7 @@ export function parseSupplierCsv(text, { spaces = [], suppliers = [] } = {}) {
 
   const spaceByName = new Map((spaces || []).map((sp) => [normalize(sp.name), sp.id]))
   const supplierByName = new Map((suppliers || []).map((s) => [normalize(s.name), s]))
+  const supplierById = new Map((suppliers || []).map((s) => [String(s.id), s]))
   const seen = new Set()
   const items = []
   const errors = []
@@ -110,7 +115,7 @@ export function parseSupplierCsv(text, { spaces = [], suppliers = [] } = {}) {
       return errors.push({ line, message: `${name} : email invalide.` })
     }
 
-    const existing = supplierByName.get(key)
+    const existing = supplierById.get(cell('id')) || supplierByName.get(key)
     if (existing) return items.push({ action: 'update', id: existing.id, line, name, payload })
     const missing = REQUIRED_ON_CREATE.filter((f) => !payload[f])
     if (missing.length) return errors.push({ line, message: `${name} : champ(s) obligatoire(s) manquant(s) pour la création (${missing.map((f) => FIELD_LABELS[f]).join(', ')}).` })

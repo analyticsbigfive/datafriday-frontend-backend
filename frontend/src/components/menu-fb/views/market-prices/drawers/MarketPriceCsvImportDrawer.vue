@@ -397,6 +397,8 @@ export default {
         { key: 'purchaseUnitConversion', required: false },
         { key: 'category',               required: false },
         { key: 'supplierName',           required: false },
+        // Supplier ID (export CSV) : s'il désigne un fournisseur de ce compte, il l'emporte sur le nom.
+        { key: 'supplierId',             required: false },
         { key: 'supplierItemName',       required: false },
         { key: 'supplierItemCode',       required: false },
         { key: 'unitsPerPurchase',       required: false },
@@ -468,6 +470,7 @@ export default {
           f_purchaseUnitConversion: 'Purchase Unit Conversion',
           f_category: 'Category',
           f_supplierName: 'Supplier Name',
+          f_supplierId: 'Supplier ID (used if known)',
           f_supplierItemName: 'Supplier Item Name',
           f_supplierItemCode: 'Supplier Item Code',
           f_unitsPerPurchase: 'Units per Purchase',
@@ -537,6 +540,7 @@ export default {
           f_purchaseUnitConversion: "Conversion d'unité d'achat",
           f_category: 'Catégorie',
           f_supplierName: 'Nom du fournisseur',
+          f_supplierId: 'ID du fournisseur (utilisé si connu)',
           f_supplierItemName: 'Article fournisseur',
           f_supplierItemCode: 'Code article fournisseur',
           f_unitsPerPurchase: 'Unités par achat',
@@ -746,6 +750,7 @@ export default {
         goodType:               ['goodtype', 'type', 'typeproduit', 'good_type'],
         category:               ['category', 'categorie', 'catégorie', 'cat'],
         supplierName:           ['suppliername', 'supplier', 'fournisseur', 'nomfournisseur'],
+        supplierId:             ['supplierid', 'idfournisseur'],
         supplierItemName:       ['supplieritemname', 'supplieritem', 'articlefournisseur',
                                  'artictefournisseur', 'supplier_item', 'supplieritemeur'],
         supplierItemCode:       ['supplieritemcode', 'supplieritemcodeeur', 'codearticlefournisseur',
@@ -944,6 +949,14 @@ export default {
       }
     },
 
+    // Fournisseur de ce compte désigné par son ID (colonne Supplier ID d'un export de l'app) ;
+    // un ID d'un autre système ne correspond à rien et retombe sur la résolution par nom.
+    supplierById(id) {
+      const key = String(id ?? '').trim();
+      if (!key) return null;
+      return (this.suppliers || []).find((x) => String(x?.id) === key) || null;
+    },
+
     /**
      * Parcourt tout le fichier et classe chaque nom unique de Good Type/Category/Supplier
      * Name/Industrial en : déjà existant (rien à faire), probable faute de frappe (à confirmer
@@ -970,6 +983,8 @@ export default {
       for (const row of this.csvRows) {
         const goodTypeRaw = this.getCell(row, idxOf, 'goodType');
         for (const type of Object.keys(configs)) {
+          // Fournisseur déjà identifié par son ID : le nom n'est ni vérifié ni recréé.
+          if (type === 'supplierName' && this.supplierById(this.getCell(row, idxOf, 'supplierId'))) continue;
           const raw = this.getCell(row, idxOf, type);
           this._classifyCandidate(configs, type, raw, seen, ambiguous, autoCreate, goodTypeRaw);
         }
@@ -1005,6 +1020,7 @@ export default {
         this._classifyCandidate(configs, 'category', itemCategory, seen, ambiguous, autoCreate, itemGoodType);
         for (const sub of subRecords) {
           this._classifyCandidate(configs, 'goodType', sub.goodType || itemGoodType, seen, ambiguous, autoCreate);
+          if (this.supplierById(sub.supplierId)) continue;
           this._classifyCandidate(configs, 'supplierName', sub.supplier, seen, ambiguous, autoCreate);
         }
       }
@@ -1205,7 +1221,8 @@ export default {
             // violation de contrainte côté backend. Seule la résolution par NOM (comme le format
             // plat) alimente `supplierId`, avec auto-création si besoin (cf. scanNamesPacked()).
             const supplierNameRaw = sub.supplier || undefined;
-            const supplierMatch = supplierNameRaw ? resolveEntity('supplierName', supplierNameRaw, this.suppliers || []) : null;
+            const supplierMatch = this.supplierById(sub.supplierId)
+              || (supplierNameRaw ? resolveEntity('supplierName', supplierNameRaw, this.suppliers || []) : null);
 
             const unitsPerPurchase = numOrUndef(sub.unitsPerPurchase);
             const pricePerUnit = unitsPerPurchase && unitsPerPurchase > 0 ? priceNum / unitsPerPurchase : priceNum;
@@ -1299,7 +1316,8 @@ export default {
           const marketPriceCategoryId = categoryMatch?.id || undefined;
 
           const supplierNameRaw = get('supplierName') || undefined;
-          const supplierMatch = supplierNameRaw ? resolveEntity('supplierName', supplierNameRaw, this.suppliers || []) : null;
+          const supplierMatch = this.supplierById(get('supplierId'))
+            || (supplierNameRaw ? resolveEntity('supplierName', supplierNameRaw, this.suppliers || []) : null);
 
           const industrialNameRaw = get('industrialName') || undefined;
           const industrialMatch = industrialNameRaw ? resolveEntity('industrialName', industrialNameRaw, this.industrials || []) : null;

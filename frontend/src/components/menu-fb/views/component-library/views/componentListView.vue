@@ -304,6 +304,7 @@
 <script>
 import { computed } from "vue";
 import { componentMatchesSpace } from '@/utils/componentSpaces';
+import { loadPersistedFilters, savePersistedFilters, pickString, pickStringList } from '@/utils/persistedFilters';
 import { matchesSeasonFilter } from '@/utils/menuItemSeasonFilter';
 import SeasonMultiFilter from '@/components/common/SeasonMultiFilter.vue';
 import { useTheme } from "vuetify";
@@ -315,6 +316,8 @@ import { duplicateComponentById } from "@/composables/useComponentDuplicate";
 import ComponentDeleteDialog from '../dialogs/ComponentDeleteDialog.vue';
 import ComponentCsvImportDrawer from '../drawers/ComponentCsvImportDrawer.vue';
 import BulkDeleteDialog from '@/components/common/BulkDeleteDialog.vue';
+
+const FILTERS_STORAGE_KEY = 'components.filters.v1';
 
 export default {
   name: "ComponentListView",
@@ -371,6 +374,13 @@ export default {
       subItemsError: "",
       subItemsData: [],
     };
+  },
+  watch: {
+    searchQuery() { this.persistFilters(); },
+    selectedSpace() { this.persistFilters(); },
+    selectedCategory() { this.persistFilters(); },
+    selectedType() { this.persistFilters(); },
+    selectedSeasons() { this.persistFilters(); },
   },
   computed: {
     // Données depuis le store (avec cache TTL)
@@ -456,6 +466,27 @@ export default {
     },
   },
   methods: {
+    // Filtres mémorisés (localStorage) : la fiche composant n'est pas keep-alive, ce qui vide le
+    // cache de la liste ; sans mémorisation les filtres sautaient à chaque retour (comme Menu Item).
+    persistFilters() {
+      if (!this._filtersRestored) return;
+      savePersistedFilters(FILTERS_STORAGE_KEY, {
+        searchQuery: this.searchQuery,
+        selectedSpace: this.selectedSpace,
+        selectedCategory: this.selectedCategory,
+        selectedType: this.selectedType,
+        selectedSeasons: this.selectedSeasons,
+      });
+    },
+    restoreFilters() {
+      const saved = loadPersistedFilters(FILTERS_STORAGE_KEY);
+      this.searchQuery = pickString(saved, 'searchQuery', '');
+      this.selectedSpace = pickString(saved, 'selectedSpace', null);
+      this.selectedCategory = pickString(saved, 'selectedCategory', null);
+      this.selectedType = pickString(saved, 'selectedType', null);
+      this.selectedSeasons = pickStringList(saved, 'selectedSeasons');
+      this._filtersRestored = true;
+    },
     normalizeComponent(raw) {
       const id = raw?.id ?? raw?._id ?? raw?.uuid ?? "";
       const name = raw?.name ?? raw?.componentName ?? raw?.title ?? "";
@@ -530,6 +561,7 @@ export default {
 
         // Headers
         const headers = [
+          'Component ID',
           'Name',
           'Category',
           'Type',
@@ -544,6 +576,7 @@ export default {
         // Data rows
         for (const component of this.componentsList || []) {
           const row = [
+            String(component?.id || ''),
             String(component?.name || ''),
             String(component?.category || ''),
             String(component?.type || ''),
@@ -595,7 +628,7 @@ export default {
         const headers = [
           'Component ID', 'Component Name', 'Category', 'Component Type', 'Unit',
           'Number of Units per Recipe', 'Packaging Type', 'Number of units', 'Storage Type',
-          'Description', 'Recipe',
+          'Description', 'Recipe', 'Recipe Details',
         ];
         const csvData = [headers];
 
@@ -604,16 +637,24 @@ export default {
           const ingredients = Array.isArray(raw.ingredients) ? raw.ingredients : [];
           const children = Array.isArray(raw.children) ? raw.children : [];
           const segments = [];
+          // Lecture humaine de la recette (type, nom, ID, quantité) : ignorée à l'import, qui lit `Recipe`.
+          const details = [];
           let seq = 0;
           for (const ing of ingredients) {
             const ingredientId = ing?.ingredientId || ing?.ingredient?.id;
             const qty = Number(ing?.quantity);
-            if (ingredientId && qty > 0) segments.push(`${++seq}>Ingredient>>${ingredientId}>${qty}`);
+            if (ingredientId && qty > 0) {
+              segments.push(`${++seq}>Ingredient>>${ingredientId}>${qty}`);
+              details.push(`Ingredient ${ing?.ingredient?.name || ''} [${ingredientId}] x ${qty}`);
+            }
           }
           for (const child of children) {
             const childId = child?.childId || child?.child?.id;
             const qty = Number(child?.quantity);
-            if (childId && qty > 0) segments.push(`${++seq}>Component>${childId}>${qty}`);
+            if (childId && qty > 0) {
+              segments.push(`${++seq}>Component>${childId}>${qty}`);
+              details.push(`Component ${child?.child?.name || ''} [${childId}] x ${qty}`);
+            }
           }
           const row = [
             String(component?.id || ''),
@@ -627,6 +668,7 @@ export default {
             String(component?.storageType || ''),
             String(component?.description || ''),
             segments.join('|'),
+            details.join(' | '),
           ];
           csvData.push(row);
         }
@@ -863,6 +905,8 @@ export default {
     this.$store.dispatch('componentCategories/fetchComponentCategories');
     this.$store.dispatch('componentTypes/fetchComponentTypes');
     this.$store.dispatch('spaces/fetchSpaces').catch(() => {});
+    // Filtres mémorisés d'abord ; les deep-links d'URL ci-dessous restent prioritaires.
+    this.restoreFilters();
     // Préremplissage du filtre depuis l'URL (?type=&category=) — permet aux écrans de taxonomie
     // (suppression bloquée par des MenuComponent dépendants) de lier directement vers la liste déjà
     // filtrée, plutôt que de chercher la bonne ligne à la main.
